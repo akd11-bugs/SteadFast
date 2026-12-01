@@ -13,7 +13,7 @@ vi.mock('@/lib/db', () => ({ prisma: { user: { findUnique: async () => ({ ...row
 vi.mock('@/lib/session', () => ({ resolveVisibleOrgIds: (o: string) => [o] }))
 
 process.env.REP_SESSION_SECRET = 'test-secret'
-const { setRepSessionCookie, getRepSessionUser } = await import('./repSession')
+const { setRepSessionCookie, getRepSessionUser, readRepDevice, isTrustedDevice } = await import('./repSession')
 
 beforeEach(() => {
   jar.clear()
@@ -35,5 +35,15 @@ describe('rep session', () => {
   it('rejects an old-format token', async () => {
     jar.set('rep_session', 'u1.9999999999999.deadbeef')
     expect(await getRepSessionUser()).toBeNull()
+  })
+
+  it('marks the device as known for that rep, until the PIN is reset; a forged cookie is ignored', async () => {
+    await setRepSessionCookie('u1')
+    const device = await readRepDevice()
+    expect(isTrustedDevice(device, { id: 'u1', pinHash: row.pinHash })).toBe(true)
+    expect(isTrustedDevice(device, { id: 'u2', pinHash: row.pinHash })).toBe(false)
+    expect(isTrustedDevice(device, { id: 'u1', pinHash: '$2a$04$new' })).toBe(false)
+    jar.set('rep_device', jar.get('rep_device')!.replace(/^u1\./, 'u2.'))
+    expect(await readRepDevice()).toBeNull()
   })
 })

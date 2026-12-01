@@ -43,6 +43,8 @@ vi.mock('@/lib/http', () => ({
 }))
 
 vi.mock('@/lib/audit', () => ({ logAudit: async () => undefined }))
+const evaluateStageRules = vi.fn(async () => undefined)
+vi.mock('@/lib/workflow', () => ({ evaluateStageRules: (...a: unknown[]) => evaluateStageRules(...(a as [])) }))
 
 const sendEmailAs = vi.fn()
 vi.mock('@/lib/email', () => ({ sendEmailAs: (...a: unknown[]) => sendEmailAs(...a) }))
@@ -95,6 +97,27 @@ beforeEach(() => {
 
 // 1 ─────────────────────────────────────────────────────────────────────────
 describe('PATCH /api/leads/bulk — writes many rows at once', () => {
+  it('moves the batch in one transaction and runs workflow rules only after it commits', async () => {
+    evaluateStageRules.mockClear()
+    const leads = [{ id: 'lead-1', orgId: ORG, stage: 'proposal' }, { id: 'lead-2', orgId: ORG, stage: 'proposal' }]
+    results.set('lead.findMany', leads)
+    results.set('stageDefinition.findMany', [{ key: 'new' }, { key: 'proposal' }])
+    // Every write fails: the transaction must throw before any rule (email) fires.
+    results.set('lead.update', { then: (_ok: unknown, fail: (e: Error) => void) => fail(new Error('db down')) })
+    await expect(bulkRoute.PATCH(jsonReq({ action: 'stage', leadIds: ['lead-1', 'lead-2'], stage: 'new', remark: 'x' }))).rejects.toThrow('db down')
+    expect(evaluateStageRules).not.toHaveBeenCalled()
+
+    results.set('lead.update', { id: 'lead-1' })
+    const res = await bulkRoute.PATCH(jsonReq({ action: 'stage', leadIds: ['lead-1', 'lead-2'], stage: 'new', remark: 'x' }))
+    expect((await res.json()).updated).toBe(2)
+    expect(evaluateStageRules).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses more than 500 leads in one request', async () => {
+    const res = await bulkRoute.PATCH(jsonReq({ action: 'stage', leadIds: Array.from({ length: 501 }, (_, i) => `l${i}`), stage: 'new', remark: 'x' }))
+    expect(res.status).toBe(400)
+  })
+
   it('scopes the id lookup, so out-of-scope ids are dropped rather than written', async () => {
     results.set('lead.findMany', [{ id: 'lead-1' }])
     await bulkRoute.PATCH(jsonReq({ action: 'stage', leadIds: ['lead-1', 'lead-from-org-b'], stage: 'new', remark: 'x' }))

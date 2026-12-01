@@ -67,6 +67,16 @@ Every claim cites code. If the code changes, the brief changes in the same commi
 
 Residual: the skill-run limit is in-memory per process (`shortcut:` comment); IST is fixed for every org (`shortcut:` in `lib/istDate.ts`); `npm audit` flags `better-auth` (see below); existing rep sessions are signed out once on deploy (old token format).
 
+## Audit leftovers (2026-12-01)
+
+| Problem | Fix | Where |
+|---|---|---|
+| Anyone with a team's rep link could keep a named rep locked out | Browsers the rep signed in from before skip the account lock and have their own 5-per-15-min budget | `lib/repAuth.ts`, `lib/repSession.ts`; `test/lockout.test.ts`, `lib/repSession.test.ts` |
+| A bulk stage change could half-apply if one lead failed | One transaction for the batch, at most 500 leads; workflow rules (emails) fire only after commit | `app/api/leads/bulk/route.ts`, `lib/leadStage.ts` `writeStageChange`/`runStageRules`; `test/highRiskRoutes.test.ts` |
+| Signup email link was built from the request `Host` header | Link uses `ADMIN_ORIGIN`, else Render's `RENDER_EXTERNAL_URL`; refuses in production with neither | `lib/http.ts` `trustedAppOrigin`; `lib/http.test.ts` |
+
+Residual: `set-password` still passes the request origin as `redirectTo` to Neon Auth, which checks it against its trusted origins (not verified from here).
+
 ## Open, not yet fixed (next batch)
 
 - **Rate limits trust the first `X-Forwarded-For` entry** (`lib/rateLimit.ts:52-55`), so they can be dodged. The fix depends on how Render's proxy chain builds that header; it must be confirmed before changing, or every user could end up sharing one limit.

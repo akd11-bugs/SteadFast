@@ -76,6 +76,30 @@ export async function applyStageChange(
   input: StageChangeInput,
   actor: StageChangeActor,
 ): Promise<Lead> {
+  const lead = await writeStageChange(prisma, leadId, existing, input, actor)
+  runStageRules(lead, existing, input)
+  return lead
+}
+
+/** Fires the org's workflow rules for a committed stage change. Best-effort: never fails the change. */
+export function runStageRules(lead: Lead, existing: ExistingLead, input: StageChangeInput) {
+  if (input.stage !== undefined && input.stage !== existing.stage) {
+    evaluateStageRules(lead, input.stage).catch((err) => console.error('evaluateStageRules failed', err))
+  }
+}
+
+/**
+ * The database writes of a stage change, on `db` (prisma or a transaction).
+ * Runs no workflow rules: a caller inside a transaction must call
+ * runStageRules after commit, so emails never go out for a rolled-back change.
+ */
+export async function writeStageChange(
+  db: Prisma.TransactionClient,
+  leadId: string,
+  existing: ExistingLead,
+  input: StageChangeInput,
+  actor: StageChangeActor,
+): Promise<Lead> {
   const nextStage = input.stage
   const enteringOnboarding = nextStage === 'onboarding' && existing.stage !== 'onboarding'
   const leavingOnboarding = nextStage !== undefined && nextStage !== 'onboarding' && existing.stage === 'onboarding'
@@ -128,7 +152,7 @@ export async function applyStageChange(
   if (nextAssignedOpsId !== undefined) data.assignedOpsId = nextAssignedOpsId
   if (nextAssignedOpsName !== undefined) data.assignedOpsName = nextAssignedOpsName
 
-  const lead = await prisma.lead.update({ where: { id: leadId }, data, include: { company: true, person: true } })
+  const lead = await db.lead.update({ where: { id: leadId }, data, include: { company: true, person: true } })
 
   // Prefix the remark with the actual movement (e.g. "New → Pending — Our
   // Side") so the Activity timeline and the daily report both show what
@@ -147,7 +171,7 @@ export async function applyStageChange(
       ? `${columnLabels[fromColumn] ?? fromColumn} → ${columnLabels[toColumn] ?? toColumn}: ${input.remark.trim()}`
       : input.remark.trim()
 
-  await prisma.activity.create({
+  await db.activity.create({
     data: {
       orgId: existing.orgId,
       leadId,
@@ -156,12 +180,6 @@ export async function applyStageChange(
       authorName: actor.name,
     },
   })
-
-  if (nextStage !== undefined && nextStage !== existing.stage) {
-    // Best-effort — a broken workflow rule (e.g. bad email config) shouldn't
-    // fail the lead update that already succeeded.
-    evaluateStageRules(lead, nextStage).catch((err) => console.error('evaluateStageRules failed', err))
-  }
 
   return lead
 }

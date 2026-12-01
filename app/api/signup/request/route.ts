@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { sendEmail } from '@/lib/email'
-import { readJsonBody } from '@/lib/http'
+import { readJsonBody, trustedAppOrigin } from '@/lib/http'
 import { isValidEmail } from '@/lib/types'
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit'
 import { generateRandomToken } from '@/lib/crypto'
@@ -54,12 +54,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'A signup link was already sent — check your inbox, or wait a couple of minutes to request another' }, { status: 429 })
   }
 
+  const origin = trustedAppOrigin(req)
+  if (!origin) {
+    console.error('[signup] ADMIN_ORIGIN / RENDER_EXTERNAL_URL not set; refusing to email a link')
+    return NextResponse.json({ error: 'Signup is not available right now' }, { status: 503 })
+  }
+
   const token = generateRandomToken(32)
   await prisma.signupToken.create({
     data: { email, token, expiresAt: new Date(Date.now() + TOKEN_TTL_MS) },
   })
 
-  const origin = new URL(req.url).origin
   const link = `${origin}/signup/complete?token=${token}`
 
   try {

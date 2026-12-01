@@ -3,10 +3,12 @@ import { prisma } from '@/lib/db'
 import { requireApiUser, leadScope, isAdmin } from '@/lib/session'
 import { validateLeadFields, type PendingSubStatus } from '@/lib/types'
 import { readJsonBody } from '@/lib/http'
-import { applyStageChange, resolveOpsAssignment } from '@/lib/leadStage'
+import { writeStageChange, runStageRules, resolveOpsAssignment } from '@/lib/leadStage'
 import { getStageDefinitions, getPendingSubStatusDefinitions } from '@/lib/pipelineConfig'
 
 export const dynamic = 'force-dynamic'
+
+const MAX_BULK = 500
 
 export async function PATCH(req: Request) {
   const user = await requireApiUser()
@@ -18,6 +20,7 @@ export async function PATCH(req: Request) {
   const action = body.action
 
   if (leadIds.length === 0) return NextResponse.json({ error: 'leadIds is required' }, { status: 400 })
+  if (leadIds.length > MAX_BULK) return NextResponse.json({ error: `Select at most ${MAX_BULK} leads at a time` }, { status: 400 })
   if (action !== 'reassign' && action !== 'stage') {
     return NextResponse.json({ error: 'action must be "reassign" or "stage"' }, { status: 400 })
   }
@@ -76,25 +79,28 @@ export async function PATCH(req: Request) {
       assignedOps = resolved
     }
 
-    // Sequential, not Promise.all — applyStageChange does a read-then-write
-    // per lead (workflow rules, activity log); running these concurrently
-    // risks interleaved writes for no real speed benefit at bulk-action scale.
-    for (const lead of scopedLeads) {
-      await applyStageChange(
-        lead.id,
-        lead,
-        {
-          stage: body.stage,
-          pendingSubStatus,
-          remark,
-          assignedOpsId: assignedOps?.id,
-          assignedOpsName: assignedOps?.name,
-          defaultPendingSubStatusKey,
-          pendingSubStatusLabels,
-        },
-        user,
-      )
+    // All or nothing: one failing lead rolls the whole batch back, so the
+    // user never sees "some moved, some didn't" with no way to tell which.
+    // Sequential inside the transaction (one connection). Workflow rules
+    // (emails) run only after commit.
+    const input = {
+      stage: body.stage,
+      pendingSubStatus,
+      remark,
+      assignedOpsId: assignedOps?.id,
+      assignedOpsName: assignedOps?.name,
+      defaultPendingSubStatusKey,
+      pendingSubStatusLabels,
     }
+    const updated = await prisma.$transaction(
+      async (tx) => {
+        const out = []
+        for (const lead of scopedLeads) out.push({ lead: await writeStageChange(tx, lead.id, lead, input, user), existing: lead })
+        return out
+      },
+      { maxWait: 10_000, timeout: 60_000 },
+    )
+    for (const { lead, existing } of updated) runStageRules(lead, existing, input)
 
     return NextResponse.json({
       updated: scopedLeads.length,

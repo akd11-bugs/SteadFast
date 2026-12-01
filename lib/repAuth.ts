@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/db'
 import { logAudit } from '@/lib/audit'
+import { checkRateLimit, peekRateLimit } from '@/lib/rateLimit'
 
 const MAX_FAILED_ATTEMPTS = 5
 const LOCKOUT_MS = 15 * 60 * 1000
@@ -23,7 +24,18 @@ export type RepLoginResult =
 // could diagnose: a cross-tenant outage one customer could inflict on
 // another. Scoping by orgId removes the ambiguity entirely, and
 // @@unique([orgId, name]) now makes a duplicate within one org impossible.
-export async function verifyRepLogin(orgId: string, name: string, pin: string): Promise<RepLoginResult> {
+//
+// The account lock is keyed on a public name, so anyone with the team's rep
+// link could keep a rep locked out. A browser the rep has signed in from
+// before (`trustedDevice`, a signed cookie from lib/repSession.ts) skips the
+// account lock and gets its own 5-per-15-minutes failure budget instead.
+// A new phone during an attack is still locked out; the known one is not.
+export async function verifyRepLogin(
+  orgId: string,
+  name: string,
+  pin: string,
+  trustedDevice?: (user: { id: string; pinHash: string }) => boolean,
+): Promise<RepLoginResult> {
   const normalizedName = name.trim()
   const user = await prisma.user.findFirst({
     where: { orgId, name: { equals: normalizedName, mode: 'insensitive' } },
@@ -32,6 +44,21 @@ export async function verifyRepLogin(orgId: string, name: string, pin: string): 
   if (!user || !user.isActive || !user.pinHash) {
     await logAudit({ action: 'rep_login_failed', metadata: { orgId, name: normalizedName, reason: 'no_pin_set' } })
     return { ok: false, status: 401, error: 'Invalid name or PIN' }
+  }
+
+  if (trustedDevice?.({ id: user.id, pinHash: user.pinHash })) {
+    // shortcut: in-memory budget is per process, fine while Render runs one instance.
+    const key = `rep-device:${user.id}`
+    if (!peekRateLimit(key, MAX_FAILED_ATTEMPTS).allowed) {
+      return { ok: false, status: 423, error: 'Too many attempts — try again in 15 minutes' }
+    }
+    if (!(await bcrypt.compare(pin, user.pinHash))) {
+      checkRateLimit(key, MAX_FAILED_ATTEMPTS, LOCKOUT_MS)
+      await logAudit({ action: 'rep_login_failed', targetUserId: user.id, metadata: { name: normalizedName, trustedDevice: true } })
+      return { ok: false, status: 401, error: 'Invalid name or PIN' }
+    }
+    await logAudit({ action: 'rep_login_success', actorUserId: user.id, targetUserId: user.id, metadata: { name: normalizedName, trustedDevice: true } })
+    return { ok: true, userId: user.id }
   }
 
   const now = new Date()

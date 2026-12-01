@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { readJsonBody } from '@/lib/http'
 import { prisma } from '@/lib/db'
 import { verifyRepLogin } from '@/lib/repAuth'
-import { setRepSessionCookie } from '@/lib/repSession'
+import { setRepSessionCookie, readRepDevice, isTrustedDevice } from '@/lib/repSession'
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit'
 
 export const dynamic = 'force-dynamic'
@@ -44,7 +44,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Invalid name or PIN' }, { status: 401 })
   }
 
-  const result = await verifyRepLogin(org.id, name, pin)
+  const device = await readRepDevice()
+  const result = await verifyRepLogin(org.id, name, pin, (u) => isTrustedDevice(device, u))
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status })
   }

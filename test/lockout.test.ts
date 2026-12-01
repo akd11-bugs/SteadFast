@@ -44,8 +44,14 @@ const prismaFake = {
 
 vi.mock('@/lib/db', () => ({ prisma: prismaFake }))
 vi.mock('@/lib/audit', () => ({ logAudit: async () => undefined }))
+const deviceFails = new Map<string, number>()
 vi.mock('@/lib/rateLimit', () => ({
-  checkRateLimit: () => ({ allowed: true, retryAfterSeconds: 0 }),
+  // Device budget is the only caller that counts; every other key always passes.
+  checkRateLimit: (key: string) => {
+    if (key.startsWith('rep-device:')) deviceFails.set(key, (deviceFails.get(key) ?? 0) + 1)
+    return { allowed: true, retryAfterSeconds: 0 }
+  },
+  peekRateLimit: (key: string, limit: number) => ({ allowed: (deviceFails.get(key) ?? 0) < limit, retryAfterSeconds: 0 }),
   getClientIpFromHeaders: async () => '1.2.3.4',
 }))
 const signIn = vi.fn()
@@ -63,6 +69,7 @@ beforeEach(() => {
     pinFailedAttempts: 0, pinLockedUntil: null, failedLoginAttempts: 0, lockedUntil: null,
   }
   signIn.mockReset()
+  deviceFails.clear()
 })
 
 describe('rep PIN lockout', () => {
@@ -84,6 +91,24 @@ describe('rep PIN lockout', () => {
     row.pinLockedUntil = new Date(Date.now() - 1000)
     expect(await verifyRepLogin('org-a', 'Priya', PIN)).toEqual({ ok: true, userId: 'u1' })
     expect(row.pinFailedAttempts).toBe(0)
+  })
+})
+
+describe('rep PIN lockout from a known device', () => {
+  const known = (u: { id: string }) => u.id === 'u1'
+
+  it('a stranger locking the account does not lock the rep out of a phone they signed in from', async () => {
+    for (let i = 0; i < 6; i++) await verifyRepLogin('org-a', 'Priya', '000000')
+    expect(row.pinLockedUntil).not.toBeNull()
+    expect(await verifyRepLogin('org-a', 'Priya', PIN)).toMatchObject({ ok: false, status: 423 })
+    expect(await verifyRepLogin('org-a', 'Priya', PIN, known)).toEqual({ ok: true, userId: 'u1' })
+    expect(row.pinLockedUntil).not.toBeNull() // still locked for everyone else
+  })
+
+  it('the known device has its own limit of 5 wrong PINs', async () => {
+    for (let i = 0; i < 5; i++) expect(await verifyRepLogin('org-a', 'Priya', '000000', known)).toMatchObject({ status: 401 })
+    expect(await verifyRepLogin('org-a', 'Priya', PIN, known)).toMatchObject({ ok: false, status: 423 })
+    expect(row.pinFailedAttempts).toBe(0) // did not spend the account's budget
   })
 })
 

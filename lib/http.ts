@@ -23,3 +23,15 @@ export function safeEqual(a: string, b: string): boolean {
   if (bufA.length !== bufB.length) return false
   return crypto.timingSafeEqual(bufA, bufB)
 }
+
+// Origin for links we email out. Never the request's own origin in
+// production: it comes from the Host header, so someone could request a
+// signup for a victim's email with `Host: evil.example` and the victim would
+// get a link that hands the token to evil.example. Render sets
+// RENDER_EXTERNAL_URL on every web service; ADMIN_ORIGIN overrides it
+// (e.g. a custom domain). Null in production with neither set: callers refuse.
+export function trustedAppOrigin(req: Request): string | null {
+  const configured = process.env.ADMIN_ORIGIN?.trim() || process.env.RENDER_EXTERNAL_URL?.trim()
+  if (configured) return new URL(configured).origin
+  return process.env.NODE_ENV === 'production' ? null : new URL(req.url).origin
+}

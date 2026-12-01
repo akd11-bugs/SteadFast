@@ -6,6 +6,8 @@ import { BRAND_NAME } from '@/lib/branding'
 
 const COOKIE_NAME = 'rep_session'
 const MAX_AGE_SECONDS = 10 * 60 * 60 // 10h
+const DEVICE_COOKIE = 'rep_device'
+const DEVICE_MAX_AGE_SECONDS = 180 * 24 * 60 * 60
 
 function secret() {
   const s = process.env.REP_SESSION_SECRET
@@ -50,8 +52,18 @@ export async function setRepSessionCookie(userId: string) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { pinHash: true } })
   if (!user?.pinHash) throw new Error('rep has no PIN')
   const expiresAt = Date.now() + MAX_AGE_SECONDS * 1000
+  const tag = pinTag(user.pinHash)
   const store = await cookies()
-  store.set(COOKIE_NAME, makeToken(userId, expiresAt, pinTag(user.pinHash)), {
+  // Marks this browser as one the rep has signed in from, so a stranger
+  // hammering the public link can't lock them out of it (lib/repAuth.ts).
+  store.set(DEVICE_COOKIE, `${userId}.${tag}.${sign(`device:${userId}.${tag}`)}`, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: DEVICE_MAX_AGE_SECONDS,
+  })
+  store.set(COOKIE_NAME, makeToken(userId, expiresAt, tag), {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
@@ -62,6 +74,23 @@ export async function setRepSessionCookie(userId: string) {
     path: '/',
     maxAge: MAX_AGE_SECONDS,
   })
+}
+
+export type RepDevice = { userId: string; tag: string }
+
+/** The signed "signed in here before" cookie, or null. Not a session: it only relaxes the lockout. */
+export async function readRepDevice(): Promise<RepDevice | null> {
+  const raw = (await cookies()).get(DEVICE_COOKIE)?.value
+  const [userId, tag, mac, extra] = raw?.split('.') ?? []
+  if (!userId || !tag || !mac || extra !== undefined) return null
+  const a = Buffer.from(mac)
+  const b = Buffer.from(sign(`device:${userId}.${tag}`))
+  return a.length === b.length && crypto.timingSafeEqual(a, b) ? { userId, tag } : null
+}
+
+/** True when `device` was issued to this user under their current PIN. */
+export function isTrustedDevice(device: RepDevice | null, user: { id: string; pinHash: string }) {
+  return !!device && device.userId === user.id && device.tag === pinTag(user.pinHash)
 }
 
 export async function clearRepSessionCookie() {

@@ -8,7 +8,7 @@
 'use client'
 
 import React from 'react'
-import { RiArrowLeftSLine, RiArrowRightSLine } from '@remixicon/react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   Bar,
   CartesianGrid,
@@ -297,7 +297,7 @@ const Legend = React.forwardRef<HTMLOListElement, LegendProps>((props, ref) => {
         <>
           <div className={cx('absolute top-0 right-0 bottom-0 flex h-full items-center justify-center pr-1', 'bg-white dark:bg-gray-950')}>
             <ScrollButton
-              icon={RiArrowLeftSLine}
+              icon={ChevronLeft}
               onClick={() => {
                 setIsKeyDowned(null)
                 scrollToTest('left')
@@ -305,7 +305,7 @@ const Legend = React.forwardRef<HTMLOListElement, LegendProps>((props, ref) => {
               disabled={!hasScroll?.left}
             />
             <ScrollButton
-              icon={RiArrowRightSLine}
+              icon={ChevronRight}
               onClick={() => {
                 setIsKeyDowned(null)
                 scrollToTest('right')

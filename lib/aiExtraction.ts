@@ -21,15 +21,11 @@ type ZeroShotPipeline = (
   text: string,
   labels: string[],
 ) => Promise<{ labels: string[]; scores: number[] }>
-type FeatureExtractionPipeline = (
-  text: string,
-  options: { pooling: 'mean'; normalize: boolean },
-) => Promise<{ data: Float32Array }>
 
 // Every pipeline follows the same shape: dynamic-import the library, build
 // the pipeline once, cache the in-flight/resolved promise so a second call
 // (even one racing the first, before it resolves) reuses it instead of
-// triggering a second download. One generic instead of three near-copies.
+// triggering a second download. One generic instead of near-copies.
 function lazyPipeline<T>(task: string, model: string): () => Promise<T> {
   let promise: Promise<T> | null = null
   return () => {
@@ -44,7 +40,6 @@ function lazyPipeline<T>(task: string, model: string): () => Promise<T> {
 
 const getNerPipeline = lazyPipeline<TokenClassificationPipeline>('token-classification', 'Xenova/bert-base-NER')
 const getZeroShotPipeline = lazyPipeline<ZeroShotPipeline>('zero-shot-classification', 'Xenova/nli-deberta-v3-xsmall')
-const getEmbeddingPipeline = lazyPipeline<FeatureExtractionPipeline>('feature-extraction', 'Xenova/all-MiniLM-L6-v2')
 
 // Merges BERT's wordpiece-tokenized, BIO-tagged output ("B-ORG"/"I-ORG" etc,
 // continuation subwords prefixed "##") back into whole entity strings.
@@ -204,20 +199,4 @@ export async function suggestStage(
   if (topIndex === -1) return null
 
   return { stageKey: candidateKeys[topIndex], confidence: result.scores[0] }
-}
-
-// Mean-pooled, L2-normalized sentence embedding — two normalized vectors'
-// dot product IS their cosine similarity, so callers doing client-side
-// semantic search over already-loaded rows just need a plain dot product,
-// not a separate similarity function.
-export async function embedText(text: string): Promise<Float32Array> {
-  const embedder = await getEmbeddingPipeline()
-  const output = await embedder(text.trim(), { pooling: 'mean', normalize: true })
-  return output.data
-}
-
-export function cosineSimilarity(a: Float32Array, b: Float32Array): number {
-  let dot = 0
-  for (let i = 0; i < a.length; i++) dot += a[i] * b[i]
-  return dot
 }

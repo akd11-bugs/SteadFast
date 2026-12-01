@@ -65,22 +65,26 @@ function decodeViaJsQr(imageData: ImageData): string | null {
 // handful of common fields (FN/N, EMAIL, TEL, ORG, URL); this is not a full
 // vCard spec implementation, just enough to pull the fields this app's
 // lead form actually has slots for.
-function parseVCard(text: string): DecodedQr['vcard'] {
+export function parseVCard(text: string): DecodedQr['vcard'] {
+  // Optional `item1.` group prefix (iPhone exports); `\,` `\;` are escaped separators.
   const get = (field: string): string | undefined => {
-    const re = new RegExp(`^${field}(?:;[^:]*)?:(.*)$`, 'im')
+    const re = new RegExp(`^(?:[\\w-]+\\.)?${field}(?:;[^:]*)?:(.*)$`, 'im')
     const match = text.match(re)
-    return match?.[1]?.trim() || undefined
+    return match?.[1]?.trim().replace(/\\([,;])/g, '$1') || undefined
   }
+  // N is "Family;Given;Middle;Prefix;Suffix"; ORG is "Company;Unit".
+  const n = get('N')
+  const nName = n?.split(';').slice(0, 2).reverse().filter(Boolean).join(' ') || undefined
   // A vCard URL: field is attacker-controlled (anyone can print a QR code),
   // so it gets the same http(s)-only gate the bare-URL QR path below already
   // has — otherwise a javascript: URI would flow straight into the lead
   // form's link fields with no validation anywhere downstream.
   const rawUrl = get('URL')
   return {
-    name: get('FN') ?? get('N'),
+    name: get('FN') ?? nName,
     email: get('EMAIL'),
     phone: get('TEL'),
-    company: get('ORG'),
+    company: get('ORG')?.split(';')[0].trim() || undefined,
     url: rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined,
   }
 }

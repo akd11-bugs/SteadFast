@@ -239,16 +239,6 @@ export const BOARD_COLUMN_LABELS: Record<BoardColumnKey, string> = {
   not_interested: 'Not Interested',
 }
 
-export const BOARD_COLUMN_DESCRIPTIONS: Record<BoardColumnKey, string> = {
-  new: 'Just captured, not yet contacted',
-  pending_ours: 'Our turn to follow up',
-  pending_merchant: 'Waiting on the merchant to act',
-  pending_psp: 'Waiting on the PSP to act',
-  proposal: 'Proposal sent, awaiting a decision',
-  onboarding: 'Closed-won — document & PSP verification in progress',
-  not_interested: 'Closed-lost, with a stated reason',
-}
-
 // Single source of truth for board-column color — a graduated neutral-to-blue
 // ramp for the in-flight stages, with saturated color reserved for the two
 // terminal states (green for won, rust for lost) so hue carries meaning

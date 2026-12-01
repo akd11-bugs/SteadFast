@@ -6,7 +6,7 @@ import os from 'os'
 import path from 'path'
 import { spawn } from 'child_process'
 import Anthropic from '@anthropic-ai/sdk'
-import { getSkill, SKILLS } from './catalog'
+import { getSkill } from './catalog'
 import { buildSkillPrompt } from './prompts'
 import type { Lead } from '@/lib/types'
 
@@ -389,8 +389,4 @@ async function runLlmSkill(
     durationMs: Date.now() - start,
     cost: { inputTokens, outputTokens, estimatedUsd },
   }
-}
-
-export function listSkills() {
-  return SKILLS
 }

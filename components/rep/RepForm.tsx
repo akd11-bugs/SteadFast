@@ -32,6 +32,7 @@ import {
   type Stage,
 } from '@/lib/types'
 import { PipelineProgressBar } from '@/components/leads/PipelineProgressBar'
+import { formatCurrency } from '@/lib/utils'
 import { useRepPipelineConfig } from '@/lib/hooks/usePipelineConfig'
 
 interface LeadSummary {
@@ -67,10 +68,6 @@ interface LeadDetail extends LeadSummary {
 interface OperationsUser {
   id: string
   name: string
-}
-
-function formatCurrency(n: number) {
-  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n)
 }
 
 export function RepForm({ orgSlug }: { orgSlug: string }) {

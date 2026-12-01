@@ -109,8 +109,3 @@ export async function openDocumentUrl(localKey: string): Promise<string | null> 
   return rec ? URL.createObjectURL(rec.blob) : null
 }
 
-/** Rough vault footprint, for the "documents on this device" settings view. */
-export async function vaultUsage(): Promise<{ count: number; bytes: number }> {
-  const all = await tx<VaultRecord[]>('readonly', s => s.getAll())
-  return { count: all.length, bytes: all.reduce((n, r) => n + r.byteSize, 0) }
-}

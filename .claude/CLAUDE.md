@@ -11,7 +11,6 @@ A web-based Lead Management System that productizes a 30-skill B2B lead-generati
 | Framework | Next.js 16 (App Router) + TypeScript | `next.config.mjs`, `tsconfig.json` |
 | Styling | Tailwind CSS v3 + shadcn/ui | `tailwind.config.ts`, `components/ui/*` |
 | Database | Prisma + Postgres (Neon) | `prisma/schema.prisma`, `lib/db.ts` |
-| State | Zustand (UI only) | `lib/store.ts` |
 | Drag & Drop | @dnd-kit | `components/kanban/*` |
 | Charts | Recharts | `components/dashboard/*` |
 | LLM | Anthropic SDK (Claude Sonnet 4.5) | `lib/skills/runner.ts` |
@@ -36,7 +35,6 @@ app/
 
 lib/
   db.ts                   # Prisma client singleton.
-  store.ts                # Zustand (filters, current user, sidebar).
   types.ts                # Lead, Activity, Stage, Source, SkillRun types.
   skills/
     catalog.ts            # 30 skill entries. Source of truth.

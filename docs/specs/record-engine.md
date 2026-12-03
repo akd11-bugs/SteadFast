@@ -1,6 +1,6 @@
 # Spec: configurable record engine (blank canvas, templates, views, automations, notifications)
 
-Status: draft for review · 2026-11-22 · branch `development`
+Status: draft for review · 2026-11-22, updated 2026-12-03 (fintech focus) · branch `development`
 
 ## Why
 
@@ -9,6 +9,10 @@ true white-label CRM that companies in any sector (e-commerce, fashion, logistic
 themselves: start from a blank canvas or a template, define their own objects and fields, view the same data
 several ways, automate it, and get notified.
 
+**Target market (2026-12-03): fintech companies.** The engine stays sector-neutral, but the built-in templates
+are fintech modules (section 6) and compliance needs fintech buyers ask about come before templates
+(section 6a).
+
 Decisions taken (2026-11-22):
 
 | Question | Decision |
@@ -16,6 +20,7 @@ Decisions taken (2026-11-22):
 | Migration | Build the engine **alongside** today's Lead model. Today's product becomes the "B2B Sales & Onboarding" template; orgs move over screen by screen; old tables are removed last. |
 | Ops panel | Sales records get **"Hand off to onboarding team"**. The onboarding team has its **own pipeline, customisable by that team**, and assigns one of its members. |
 | Order | Engine first. White-label (old Phase 2) and the visual redesign (old Phase 3) are done once, on the new screens. |
+| Record visibility (2026-12-02) | Per-object switch "members see only records they own" (`ObjectType.restrictToOwner`). Admin and operations see all. A full permission matrix stays out of scope. |
 | Out of scope now | Third-party integrations (Slack, Outlook, etc.), mobile push, formula/lookup fields. |
 
 ## 1. Data model
@@ -108,8 +113,18 @@ become renderers of this.
 
 ## 6. Templates and blank canvas
 
-- Signup wizard step: **Blank** or a template. Built-in v1: B2B Sales & Onboarding (today's product), E-commerce
-  Orders, Fashion Wholesale, Logistics / Shipments, Recruiting.
+- Signup wizard step: **Blank** or a template. Built-in v1 (fintech, 2026-12-03):
+
+  | Template | Main board (status options) |
+  |---|---|
+  | B2B Sales & Onboarding (today's product) | today's stages |
+  | Merchant onboarding (PA/PG, payments) | Lead → Docs collected → KYC → Risk review → Integration → Live |
+  | Lending pipeline | Application → Docs → Credit check → Sanction → Disbursed · Rejected (lost) |
+  | Partner / DSA network | Prospect → Agreement → Trained → Active |
+  | Operations / service desk | New → In progress → Waiting on merchant → Resolved |
+
+  The earlier non-fintech list (E-commerce Orders, Fashion Wholesale, Logistics, Recruiting) is dropped from v1;
+  any of them is one JSON file later.
 - Applying a template copies its definition into the org; later template versions never change an org
   silently.
 - "Save as template" exports the org's objects/fields/views/automations (no data).
@@ -126,6 +141,18 @@ become renderers of this.
 - **Apply** runs in one transaction: teams → objects → fields → links → views → automations → sample records.
 - **Versioning:** a change is a new version; orgs keep the version they started from. Opt-in upgrades are later.
 - "Save as template" emits this same format, so customer and built-in templates share one validator.
+
+## 6a. Fintech compliance baseline (before templates)
+
+Fintech buyers ask these before features. Each item ships with a defence brief like every other step.
+
+| Need | Today (2026-12-03) | Plan |
+|---|---|---|
+| Data stored in India | Production Neon is in `ap-southeast-1` (Singapore). | Move production to an India region (confirm Neon offers one). Dump/restore during a maintenance window; Render env var switch is the cutover; the old DB stays read-only as rollback. |
+| Audit trail | Lead `Activity` only. Engine records, fields and objects have none. | Append-only `AuditEvent` (`orgId`, actor, action, entity, before/after of changed keys, at). Written in the same transaction as the change. Admin-only viewer and CSV export. No update or delete route. |
+| Sensitive identifiers (PAN, Aadhaar, account numbers) | Plain text fields, visible to everyone who sees the record. | New field type `sensitive` (with a kind: PAN, Aadhaar, bank account, other). Stored encrypted with a server-side key; lists and API show it masked (`XXXXXX1234`). Revealing the full value is admin/operations only and writes an audit event. Aadhaar only ever stores the last 4 digits. |
+| Documents (KYC files) | Metadata only; files are not stored (`decisions.md`). | Unchanged. This is a selling point. |
+| Strong login (2FA/SSO) | Depends on Neon Auth; not checked. | Check what Neon Auth supports; document it. |
 
 ## 7. Migration of existing orgs
 
@@ -153,16 +180,19 @@ become renderers of this.
 ## 8. Build order (each step: own commit(s) on `development`, defence brief, tests)
 
 1. Engine core: objects, fields, records, links, validation, `recordScope`, query layer, Table view, settings
-   UI to add objects/fields.
-2. Views: Kanban + Calendar tabs, saved/shared views; editable status fields (pipelines); configurable
-   dashboard widgets.
+   UI to add objects/fields. **Done** (5c0eac6, 1a44901).
+2. Views: Kanban + Calendar tabs (**done**, cd07e6e), saved/shared views; editable status fields (pipelines);
+   configurable dashboard widgets; record types in the sidebar.
 3. Teams + hand-off + onboarding pipeline.
-4. Templates + blank-canvas signup + 4 sector templates; migration script for existing orgs.
-5. Notifications: comments/@mentions, bell, preferences, digest email.
-6. Automations: outbox, worker, rule builder UI, retire `WorkflowRule`.
-7. White-label (per-org name/logo/colour) and visual redesign on the new screens.
+4. Fintech compliance baseline (section 6a): India-region database, audit trail, `sensitive` field type,
+   2FA/SSO check.
+5. Templates + blank-canvas signup + the fintech templates (section 6); migration script for existing orgs.
+6. Notifications: comments/@mentions, bell, preferences, digest email.
+7. Automations: outbox, worker, rule builder UI, retire `WorkflowRule`.
+8. White-label (per-org name/logo/colour) and visual redesign on the new screens.
 
 ## Open questions
-- Per-record permissions (e.g. sales sees only own deals) are today's `ownerId` rule. Keep as an object setting
-  "members see only records they own", or full role/permission matrix later?
+- Do customers' CRM records fall under RBI payment-data localisation, or is India hosting a sales requirement
+  only? Their compliance teams decide; we host in India either way (section 6a).
+- Which India region Neon offers, and its latency from Render's region (Render may need to move too).
 - Volume target per org (records, users) to confirm the JSONB `shortcut:` is safe.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCurrency, formatDate, newOptionKey, recordTitle, toDraft, toValue } from './client'
+import { formatCurrency, formatDate, monthCells, newOptionKey, recordTitle, toDraft, toValue } from './client'
 
 describe('record UI helpers', () => {
   it('round-trips drafts and values per type', () => {
@@ -37,5 +37,18 @@ describe('record UI helpers', () => {
 
   it('makes option keys the server accepts', () => {
     for (let i = 0; i < 50; i++) expect(newOptionKey()).toMatch(/^[a-z0-9]{8}$/)
+  })
+})
+
+describe('monthCells', () => {
+  it('covers the month in whole Sunday-first weeks', () => {
+    const c = monthCells(2026, 1) // Feb 2026 starts on a Sunday, 28 days
+    expect(c).toHaveLength(28)
+    expect(c[0]).toBe('2026-02-01')
+    expect(c.at(-1)).toBe('2026-02-28')
+    const d = monthCells(2026, 11) // Dec 2026 starts on a Tuesday
+    expect(d[0]).toBe('2026-11-29')
+    expect(d).toContain('2026-12-31')
+    expect(d.length % 7).toBe(0)
   })
 })

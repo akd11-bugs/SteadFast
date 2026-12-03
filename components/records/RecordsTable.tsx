@@ -14,6 +14,7 @@ import {
   api,
   errorMessage,
   findOption,
+  monthCells,
   formatDate,
   toDraft,
   toValue,
@@ -24,8 +25,12 @@ import {
   type RecordDTO,
 } from '@/lib/records/client'
 import { CellValue, FieldInput, useRecordTitles } from './fields'
+import { RecordsBoard, RecordsCalendar } from './RecordViews'
 
 const PAGE_SIZE = 50
+// shortcut: board and calendar load at most 100 records (the API's page cap); add per-column paging if an object outgrows it.
+const VIEW_LIMIT = 100
+type View = 'table' | 'board' | 'calendar'
 
 type Op = 'eq' | 'contains' | 'gt' | 'lt' | 'empty' | 'not_empty'
 interface Filter {
@@ -72,6 +77,17 @@ export function RecordsTable({ object, fields, people }: { object: ObjectTypeDTO
   const [error, setError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const [creating, setCreating] = useState(false)
+  const [view, setView] = useState<View>('table')
+  const statusFields = fields.filter((f) => f.type === 'status' || f.type === 'select')
+  const dateFields = fields.filter((f) => f.type === 'date')
+  const [boardKey, setBoardKey] = useState(statusFields[0]?.key ?? '')
+  const [dateKey, setDateKey] = useState(dateFields[0]?.key ?? '')
+  const [ym, setYm] = useState(() => {
+    const [y, m] = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).split('-').map(Number)
+    return { year: y, month: m - 1 }
+  })
+  const boardField = statusFields.find((f) => f.key === boardKey)
+  const dateField = dateFields.find((f) => f.key === dateKey)
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -82,8 +98,24 @@ export function RecordsTable({ object, fields, people }: { object: ObjectTypeDTO
   }, [q])
 
   const params = new URLSearchParams({ sort, dir, page: String(page), pageSize: String(PAGE_SIZE) })
+  let viewFilters = filters
+  if (view === 'board') {
+    params.set('sort', 'updatedAt')
+    params.set('dir', 'desc')
+    params.set('page', '1')
+    params.set('pageSize', String(VIEW_LIMIT))
+  } else if (view === 'calendar' && dateField) {
+    const cells = monthCells(ym.year, ym.month)
+    const dayBefore = new Date(Date.parse(`${cells[0]}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+    const dayAfter = new Date(Date.parse(`${cells[cells.length - 1]}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+    viewFilters = [...filters, { field: dateField.key, op: 'gt', value: dayBefore }, { field: dateField.key, op: 'lt', value: dayAfter }]
+    params.set('sort', dateField.key)
+    params.set('dir', 'asc')
+    params.set('page', '1')
+    params.set('pageSize', String(VIEW_LIMIT))
+  }
   if (query) params.set('q', query)
-  if (filters.length) params.set('filters', JSON.stringify(filters))
+  if (viewFilters.length) params.set('filters', JSON.stringify(viewFilters))
   const url = `/api/objects/${encodeURIComponent(object.key)}/records?${params}`
   const requestKey = `${url}#${reload}`
   const [doneKey, setDoneKey] = useState('')
@@ -105,6 +137,18 @@ export function RecordsTable({ object, fields, people }: { object: ObjectTypeDTO
   const title = useRecordTitles(
     (data?.records ?? []).flatMap((r) => linkFields.flatMap((f) => (Array.isArray(r.values[f.key]) ? (r.values[f.key] as string[]) : []))),
   )
+
+  // Optimistic move; the server validates the value, and a failure reloads.
+  async function move(id: string, option: string | null) {
+    if (!boardField) return
+    setData((d) => d && { ...d, records: d.records.map((r) => (r.id === id ? { ...r, values: { ...r.values, [boardField.key]: option } } : r)) })
+    try {
+      await api(`/api/records/${id}`, { method: 'PATCH', body: { values: { [boardField.key]: option } } })
+    } catch (e) {
+      setError(errorMessage(e))
+      setReload((n) => n + 1)
+    }
+  }
 
   function toggleSort(key: string) {
     if (sort === key) setDir(dir === 'asc' ? 'desc' : 'asc')
@@ -137,6 +181,55 @@ export function RecordsTable({ object, fields, people }: { object: ObjectTypeDTO
         </Button>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="View" className="inline-flex rounded-md border p-0.5">
+          {(['table', 'board', 'calendar'] as const).map((v) => {
+            const off = (v === 'board' && !statusFields.length) || (v === 'calendar' && !dateFields.length)
+            return (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                disabled={off}
+                title={off ? `Add a ${v === 'board' ? 'status' : 'date'} field to use this view` : undefined}
+                onClick={() => setView(v)}
+                className={`rounded px-3 py-1 text-sm capitalize disabled:opacity-40 ${view === v ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                {v}
+              </button>
+            )
+          })}
+        </div>
+        {view === 'board' && statusFields.length > 1 && (
+          <Select value={boardKey} onValueChange={setBoardKey}>
+            <SelectTrigger className="h-8 w-auto min-w-[9rem]" aria-label="Group by">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {statusFields.map((f) => (
+                <SelectItem key={f.key} value={f.key}>
+                  Group by {f.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {view === 'calendar' && dateFields.length > 1 && (
+          <Select value={dateKey} onValueChange={setDateKey}>
+            <SelectTrigger className="h-8 w-auto min-w-[9rem]" aria-label="Date field">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {dateFields.map((f) => (
+                <SelectItem key={f.key} value={f.key}>
+                  By {f.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </div>
+
       <FilterBar
         fields={fields}
         people={people}
@@ -156,8 +249,26 @@ export function RecordsTable({ object, fields, people }: { object: ObjectTypeDTO
         </div>
       )}
 
+      {view !== 'table' && total > VIEW_LIMIT && (
+        <p className="text-sm text-muted-foreground">
+          Showing {VIEW_LIMIT} of {total} records. Add a filter to narrow it down.
+        </p>
+      )}
+
       {fields.length === 0 ? (
         <p className="text-sm text-muted-foreground">This object has no fields yet. An admin can add them in Settings → Objects.</p>
+      ) : view === 'board' && boardField ? (
+        <RecordsBoard object={object} fields={fields} field={boardField} records={data?.records ?? []} onMove={move} />
+      ) : view === 'calendar' && dateField ? (
+        <RecordsCalendar
+          object={object}
+          fields={fields}
+          field={dateField}
+          records={data?.records ?? []}
+          year={ym.year}
+          month={ym.month}
+          onMonth={(year, month) => setYm({ year, month })}
+        />
       ) : (
         <div className="overflow-x-auto rounded-md border">
           <table className="w-full text-sm">
@@ -222,7 +333,7 @@ export function RecordsTable({ object, fields, people }: { object: ObjectTypeDTO
         </div>
       )}
 
-      {total > 0 && (
+      {view === 'table' && total > 0 && (
         <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
           <span>
             {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}

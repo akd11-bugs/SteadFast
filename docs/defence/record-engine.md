@@ -75,3 +75,17 @@ Residual (honest):
 | `file` field type | Not offered yet | `shortcut:` comment in `FIELD_TYPES`. It comes with object storage. |
 
 **Tests:** `lib/records/fieldTypes.test.ts` (validation and SQL binding), `lib/records/client.test.ts` (UI helpers), and `test/recordEngine.test.ts` (route tenancy, owner rules, schema guards, transaction on field delete, merge SQL). Not covered by an automated test: the raw SQL against a real Postgres (smoke-tested by hand on Docker only).
+
+## Step 2a: Board and Calendar views (`components/records/RecordViews.tsx`)
+
+**What it does.** Every record list has Table, Board and Calendar tabs over the same search and filters. Board groups records into columns by a status or select field. A card moves by dragging it, or through the status menu on the card, which works with a keyboard and on phones. Records with no value, or a value whose option was deleted, sit in a "No …" column so they never vanish. Calendar shows a month grid by a date field. Each tab is disabled until the object has a field of the right type.
+
+| Decision | Rejected | Why |
+|---|---|---|
+| Both tabs call the existing list API (`queryRecords`) with extra parameters | A new board or calendar endpoint | `recordScope`, the field allowlist and bound parameters already apply, so owner-only objects need no new code. Calendar adds two hidden `gt`/`lt` filters on the date field for the visible weeks. |
+| A move is the existing `PATCH /api/records/[id]` with one value | A dedicated move route | Same validation (an unknown option returns 400), same SQL merge, same owner check. The UI updates first and reloads when the server rejects the change. |
+| Native HTML drag plus a menu on each card | @dnd-kit, as on the Leads board | Less code. Touch and keyboard users get the menu instead of drag. |
+
+**Malicious actors.** Nothing new. A crafted drop or menu value is just a PATCH, which `validateValues` and `recordScope` already guard (section 3).
+
+**Where it fails.** `shortcut:` Board and Calendar load at most 100 records, the API's page cap (`VIEW_LIMIT`, `RecordsTable.tsx`). Above that the page says "Showing 100 of N" and asks for a filter. Column counts are counts of the loaded records only. The two calendar range filters count toward the 20-filter limit. Today is worked out in India time.

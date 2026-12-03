@@ -150,3 +150,13 @@ export function recordTitle(fields: { type: string; key: string }[], values: { [
   const v = first ? values[first.key] : null
   return typeof v === 'string' && v.trim() ? v : id
 }
+
+// Month grid for the calendar view: whole weeks (Sunday first) covering the
+// month, as YYYY-MM-DD strings. Date values are plain days, so UTC math only.
+export function monthCells(year: number, month: number): string[] {
+  const first = new Date(Date.UTC(year, month, 1))
+  const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+  const lead = first.getUTCDay()
+  const count = Math.ceil((lead + days) / 7) * 7
+  return Array.from({ length: count }, (_, i) => new Date(Date.UTC(year, month, 1 - lead + i)).toISOString().slice(0, 10))
+}

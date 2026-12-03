@@ -9,9 +9,18 @@ true white-label CRM that companies in any sector (e-commerce, fashion, logistic
 themselves: start from a blank canvas or a template, define their own objects and fields, view the same data
 several ways, automate it, and get notified.
 
-**Target market (2026-12-03): fintech companies.** The engine stays sector-neutral, but the built-in templates
-are fintech modules (section 6) and compliance needs fintech buyers ask about come before templates
-(section 6a).
+**Target market (2026-12-03): fintech companies.** Pitch: *monday.com / Attio for fintech* — a clean,
+configurable workspace the customer runs under their own brand. The engine stays sector-neutral; the built-in
+templates are fintech modules (section 6).
+
+**What "clean" means (2026-12-03):**
+1. No trace of us: the customer's name, logo and colour everywhere, including emails and page titles.
+2. Configurable without us: record types, pipelines, fields, views.
+3. One-click fintech templates, so a new workspace never starts empty.
+4. Their data is isolated per org and exportable (CSV) at any time.
+
+Regulatory compliance (RBI, data localisation, audits) is the customer's responsibility once they buy. We ship
+only what has to live inside the product for them to pass their checks (section 6a).
 
 Decisions taken (2026-11-22):
 
@@ -142,17 +151,18 @@ become renderers of this.
 - **Versioning:** a change is a new version; orgs keep the version they started from. Opt-in upgrades are later.
 - "Save as template" emits this same format, so customer and built-in templates share one validator.
 
-## 6a. Fintech compliance baseline (before templates)
+## 6a. Product features fintech buyers check
 
-Fintech buyers ask these before features. Each item ships with a defence brief like every other step.
+Only what a customer cannot add themselves. Each ships with a defence brief like every other step.
 
 | Need | Today (2026-12-03) | Plan |
 |---|---|---|
-| Data stored in India | Production Neon is in `ap-southeast-1` (Singapore). | Move production to an India region (confirm Neon offers one). Dump/restore during a maintenance window; Render env var switch is the cutover; the old DB stays read-only as rollback. |
-| Audit trail | Lead `Activity` only. Engine records, fields and objects have none. | Append-only `AuditEvent` (`orgId`, actor, action, entity, before/after of changed keys, at). Written in the same transaction as the change. Admin-only viewer and CSV export. No update or delete route. |
-| Sensitive identifiers (PAN, Aadhaar, account numbers) | Plain text fields, visible to everyone who sees the record. | New field type `sensitive` (with a kind: PAN, Aadhaar, bank account, other). Stored encrypted with a server-side key; lists and API show it masked (`XXXXXX1234`). Revealing the full value is admin/operations only and writes an audit event. Aadhaar only ever stores the last 4 digits. |
-| Documents (KYC files) | Metadata only; files are not stored (`decisions.md`). | Unchanged. This is a selling point. |
-| Strong login (2FA/SSO) | Depends on Neon Auth; not checked. | Check what Neon Auth supports; document it. |
+| Audit trail | Lead `Activity` only. Engine records, fields and objects have none. | Append-only `AuditEvent` (`orgId`, actor, action, entity, before/after of changed keys, at), written in the same transaction as the change. Admin-only viewer and CSV export. No update or delete route. |
+| Sensitive identifiers (PAN, Aadhaar, account numbers) | Plain text fields, visible to everyone who sees the record. | Field type `sensitive` (kind: PAN, Aadhaar, bank account, other). Stored encrypted with a server-side key; lists and API show it masked (`XXXXXX1234`). Revealing the full value is admin/operations only and writes an audit event. Aadhaar stores only the last 4 digits. |
+| Documents (KYC files) | Metadata only; files are not stored (`decisions.md`). | Unchanged. |
+
+**Not ours:** hosting region and data localisation are a deployment choice made by the customer (a new deployment
+can point at any Postgres region); regulatory sign-off is theirs.
 
 ## 7. Migration of existing orgs
 
@@ -184,15 +194,11 @@ Fintech buyers ask these before features. Each item ships with a defence brief l
 2. Views: Kanban + Calendar tabs (**done**, cd07e6e), saved/shared views; editable status fields (pipelines);
    configurable dashboard widgets; record types in the sidebar.
 3. Teams + hand-off + onboarding pipeline.
-4. Fintech compliance baseline (section 6a): India-region database, audit trail, `sensitive` field type,
-   2FA/SSO check.
+4. Fintech product features (section 6a): audit trail, `sensitive` field type.
 5. Templates + blank-canvas signup + the fintech templates (section 6); migration script for existing orgs.
 6. Notifications: comments/@mentions, bell, preferences, digest email.
 7. Automations: outbox, worker, rule builder UI, retire `WorkflowRule`.
 8. White-label (per-org name/logo/colour) and visual redesign on the new screens.
 
 ## Open questions
-- Do customers' CRM records fall under RBI payment-data localisation, or is India hosting a sales requirement
-  only? Their compliance teams decide; we host in India either way (section 6a).
-- Which India region Neon offers, and its latency from Render's region (Render may need to move too).
 - Volume target per org (records, users) to confirm the JSONB `shortcut:` is safe.

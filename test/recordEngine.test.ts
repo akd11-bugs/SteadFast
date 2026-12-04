@@ -41,6 +41,7 @@ const fieldIdRoute = await import('@/app/api/fields/[id]/route')
 const recordsRoute = await import('@/app/api/objects/[id]/records/route')
 const recordIdRoute = await import('@/app/api/records/[id]/route')
 const aggregateRoute = await import('@/app/api/objects/[id]/aggregate/route')
+const importRoute = await import('@/app/api/objects/[id]/import/route')
 
 type Row = { [k: string]: unknown }
 const db: { [model: string]: Row[] } = {}
@@ -343,5 +344,31 @@ describe('aggregate (dashboard widgets)', () => {
     expect((await aggregateRoute.POST(jsonReq({ groupBy: 'x\"; DROP', measure: 'count' }), params('obj-a'))).status).toBe(400)
     expect((await aggregateRoute.POST(jsonReq({ measure: 'sum', measureField: 'title_x1y2' }), params('obj-a'))).status).toBe(400)
     expect(calls.some((c) => c.op === '$queryRaw')).toBe(false)
+  })
+})
+
+describe('POST /api/objects/[id]/import', () => {
+  it("404s on another org's object and imports nothing", async () => {
+    const res = await importRoute.POST(jsonReq({ rows: [{ title_x1y2: 'a' }] }), params('obj-b'))
+    expect(res.status).toBe(404)
+    expect(calls.some((c) => c.op === 'createMany')).toBe(false)
+  })
+
+  it("creates good rows in the object's org, owned by the importer, and skips bad ones", async () => {
+    db.objectField.push({ ...LEAD_A })
+    const rows = [{ title_x1y2: 'ok' }, 'junk', { title_x1y2: 'x', lead_k: 'Nobody' }]
+    const res = await importRoute.POST(jsonReq({ rows }), params('obj-a'))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.skipped.map((s: { row: number }) => s.row)).toEqual([3, 4])
+    // Lead names are looked up only among leads this rep can see.
+    expect(calls.find((c) => c.model === 'lead' && c.op === 'findMany')!.args.where).toEqual({ orgId: { in: ['org-a'] }, ownerId: 'u-sales' })
+    const data = calls.find((c) => c.op === 'createMany')!.args.data as { orgId: string; ownerId: string; values: unknown }[]
+    expect(data).toEqual([{ orgId: 'org-a', objectTypeId: 'obj-a', values: { title_x1y2: 'ok' }, ownerId: 'u-sales', createdById: 'u-sales' }])
+  })
+
+  it('caps the row count', async () => {
+    const rows = Array.from({ length: 2001 }, () => ({ title_x1y2: 'x' }))
+    expect((await importRoute.POST(jsonReq({ rows }), params('obj-a'))).status).toBe(400)
   })
 })

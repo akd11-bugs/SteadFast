@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Loader2, Plus, Search, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Loader2, Plus, Search, Upload, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -26,6 +26,7 @@ import {
 } from '@/lib/records/client'
 import { CellValue, FieldInput, LeadPicker, LinkPicker, useLeadTitles, useRecordTitles } from './fields'
 import { RecordsBoard, RecordsCalendar } from './RecordViews'
+import { ImportRecordsDialog } from './ImportRecordsDialog'
 import { SavedViewsMenu } from '@/components/leads/SavedViewsMenu'
 
 const PAGE_SIZE = 50
@@ -100,6 +101,7 @@ export function RecordsTable({
   const [error, setError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const [creating, setCreating] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [view, setView] = useState<View>('table')
   const statusFields = fields.filter((f) => f.type === 'status' || f.type === 'select')
   const dateFields = fields.filter((f) => f.type === 'date')
@@ -229,6 +231,10 @@ export function RecordsTable({
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden />
           <Input aria-label={`Search ${object.name}`} placeholder={`Search ${object.name.toLowerCase()}…`} className="pl-8" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
+        <Button variant="outline" onClick={() => setImporting(true)} disabled={fields.length === 0}>
+          <Upload className="h-4 w-4" />
+          Import
+        </Button>
         <Button onClick={() => setCreating(true)} disabled={fields.length === 0}>
           <Plus className="h-4 w-4" />
           New record
@@ -412,6 +418,13 @@ export function RecordsTable({
         </div>
       )}
 
+      <ImportRecordsDialog
+        open={importing}
+        onOpenChange={setImporting}
+        object={object}
+        fields={fields}
+        onImported={() => setReload((n) => n + 1)}
+      />
       <NewRecordDialog
         open={creating}
         onOpenChange={setCreating}

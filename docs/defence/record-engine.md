@@ -217,3 +217,37 @@ Leads themselves are never written.
   of records, add a slim endpoint if tables get slow.
 - Lead page backlinks are not indexed by lead id (JSONB scan within the org's records of that type); fine at
   current volumes, same `shortcut:` as links.
+
+## Step 2½c: CSV / Excel import into a record type (`app/api/objects/[id]/import/route.ts`)
+
+**What it does.** "Import" on any record type's page takes a .csv or .xlsx, auto-matches columns to fields by
+label, lets the user fix the matching, and creates up to 2,000 records. Rows that can't be placed are skipped
+and listed with the reason ("Row 4: Status: "Suspended" is not one of the options"). Imported records are owned
+by the importer.
+
+**Why X instead of Y.**
+- Parse in the browser (SheetJS, as lead import does) and send only mapped cells: the raw file never reaches the
+  server, and the server sees the same JSON shape as any other write.
+- Translate on the server (`lib/records/import.ts`), not the browser: name → user id and company → lead id must
+  come from scoped queries, never from the client.
+- Skip bad rows instead of failing the whole file: matches lead import, and the user fixes a few rows by hand.
+- Ambiguous lead name (two leads called "Acme") is an error, not a guess.
+- Link-to-record fields are not importable yet (`shortcut:` in `lib/records/import.ts`).
+
+**Malicious actors.**
+- Another org's object id: `findObjectType` scopes by org → 404, nothing written. Tested.
+- Forging ids: person and lead values are only ever ids from the lookups built with `{ orgId: user.orgId,
+  isActive }` and `leadScope(user)`; a rep can't attach records to leads they can't see. Tested (lead lookup where).
+- Forged orgId/ownerId in rows: unknown keys are dropped; `orgId` comes from the object, `ownerId` from the
+  session. Tested.
+- Huge payloads: 2,000 rows max (400 above that); each value goes through `validateValues` (length caps).
+
+**Data structures.** No schema change. One `createMany` per import. Lookups are in-memory maps built once per
+request.
+
+**Where it fails.**
+- Not all-or-nothing: if the database fails mid-`createMany`, nothing is created (single statement), but a
+  user who re-runs a file after a partial success of *their own* edits can create duplicates; there is no
+  de-duplication by MID. Accepted for now.
+- Lead lookup loads every lead the importer can see (`shortcut:`); fine to tens of thousands.
+- Dates must be ISO or day-first (DD/MM/YYYY); US month-first dates are read as day-first.

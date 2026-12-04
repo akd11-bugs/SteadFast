@@ -65,6 +65,7 @@ const viewsRoute = await import('@/app/api/views/route')
 const dashboardRoute = await import('@/app/api/dashboard/route')
 const recordsSettingRoute = await import('@/app/api/settings/records/route')
 const leadSearchRoute = await import('@/app/api/leads/search/route')
+const dailyReportRoute = await import('@/app/api/settings/daily-report/route')
 const tasksIdRoute = await import('@/app/api/tasks/[id]/route')
 const companiesIdRoute = await import('@/app/api/companies/[id]/route')
 const leadDetailPage = (await import('@/app/leads/[id]/page')).default
@@ -505,5 +506,28 @@ describe('GET /api/leads/search by phone', () => {
   it('skips the phone lookup for short or non-numeric queries', async () => {
     await leadSearchRoute.GET(new Request('http://test/api/leads/search?q=acme'))
     expect(calls.some((c) => c.model === '$raw')).toBe(false)
+  })
+})
+
+describe('PUT /api/settings/daily-report', () => {
+  const put = (body: unknown) => new Request('http://test/api/settings/daily-report', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+  it('is admin only', async () => {
+    expect((await dailyReportRoute.PUT(put({ enabled: true, recipients: [] }))).status).toBe(403)
+    expect(calls.some((c) => c.op === 'update')).toBe(false)
+  })
+
+  it("rejects header-injection recipients and saves only the caller's org", async () => {
+    session.user = asUser({ id: 'u-admin', role: 'admin' })
+    for (const bad of ['a@b.co\r\nBcc: x@evil.com', 'a@b.co, x@evil.com', '<a@b.co>', 'nope']) {
+      expect((await dailyReportRoute.PUT(put({ enabled: true, recipients: [bad] }))).status).toBe(400)
+    }
+    expect((await dailyReportRoute.PUT(put({ enabled: true, recipients: Array.from({ length: 21 }, (_, i) => `u${i}@a.co`) }))).status).toBe(400)
+    const ok = await dailyReportRoute.PUT(put({ enabled: false, recipients: [' CEO@Acme.in ', 'ceo@acme.in'], orgId: 'org-b' }))
+    expect(ok.status).toBe(200)
+    expect(calls.find((c) => c.model === 'organization' && c.op === 'update')!.args).toEqual({
+      where: { id: 'org-a' },
+      data: { dailyReportEnabled: false, dailyReportRecipients: ['ceo@acme.in'] },
+    })
   })
 })

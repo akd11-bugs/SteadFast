@@ -83,3 +83,32 @@ logged as an activity on that lead (`app/api/email/send/route.ts:56-65`).
 
 Accepted limits (`shortcut:` comments): the Gmail client cache is per-process and never evicted except
 on a failed refresh. Fine at tens of users; needs an LRU at thousands (`lib/email.ts:110-111`).
+
+## Daily activity report recipients (`app/api/settings/daily-report/route.ts`)
+
+**What it does.** Settings → General → "Daily activity report": an admin switches the 8:30 am IST report on or
+off, lists up to 20 recipient addresses (executives need no account; empty = all active admins), and can
+"Send yesterday's report now". The card shows when the last report went out or failed.
+
+**Why X instead of Y.**
+- Recipients on `Organization`, not on `OrgEmailConfig`: the report must work for orgs that send via an admin's
+  Gmail and never set up SMTP.
+- Still sent *from* an admin's mailbox (`sendEmailAs`): the report needs a real sender, and connected Gmail is
+  the path that works on Render. An org with no active admin is skipped (`no_admin`), not failed.
+- "Send now" ignores the off switch (`force`) so an admin can test before turning it on.
+
+**Malicious actors.**
+- Header injection through recipients (`a@b.co\r\nBcc: …`, `a@b.co, x@evil`): each address must match a strict
+  pattern with no spaces, commas, brackets or line breaks before it is saved. Tested.
+- Non-admins: 403 on GET/PUT/POST. Another org: `orgId` only from the session. Tested.
+- Mail bombing via "Send now": 3 sends per 10 minutes per org (`checkRateLimit`), max 20 recipients.
+- Leaking mail-server errors: the API returns status and time of the last run, never the stored error text.
+
+**Data structures.** Migration `20261204030000_daily_report_recipients` (additive):
+`Organization.dailyReportEnabled BOOLEAN DEFAULT true`, `dailyReportRecipients TEXT[] DEFAULT []`. Runs are
+logged in the existing `JobRun` (`jobKey = daily-activity-report`).
+
+**Where it fails.**
+- An org whose only mailbox is SMTP with an app password: Render blocks outbound SMTP (see above), so the report
+  times out and the card shows "failed". Fix: an admin connects Gmail, or the host allows SMTP.
+- The rate limit is per server process (in memory); fine on one instance.

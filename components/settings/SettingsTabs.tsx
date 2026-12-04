@@ -11,6 +11,7 @@ import { RecordsAddonCard } from '@/components/settings/RecordsAddonCard'
 import { EmailSettingsCard } from '@/components/settings/EmailSettingsCard'
 import { SetPasswordCard } from '@/components/settings/SetPasswordCard'
 import { OrgEmailSettingsCard } from '@/components/settings/OrgEmailSettingsCard'
+import { DailyReportCard } from '@/components/settings/DailyReportCard'
 import { OrgSheetConnectorCard } from '@/components/settings/OrgSheetConnectorCard'
 import { LeadIntakeFormsCard } from '@/components/settings/LeadIntakeFormsCard'
 import { AgentApiKeyCard } from '@/components/settings/AgentApiKeyCard'
@@ -100,6 +101,7 @@ export function SettingsTabs({
         <SetPasswordCard />
         <EmailSettingsCard />
         {isAdminUser && <OrgEmailSettingsCard />}
+        {isAdminUser && <DailyReportCard />}
       </TabsContent>
 
       {isAdminUser && (

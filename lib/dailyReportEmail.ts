@@ -31,6 +31,7 @@ function formatTime(date: Date): string {
 export interface DailyReportResult {
   recipients: string[]
   reportDate: string
+  skipped?: 'disabled' | 'no_admin'
 }
 
 // Rep-wise activity for a single calendar day in one org, emailed to every
@@ -39,9 +40,20 @@ export interface DailyReportResult {
 // Defaults to yesterday so a morning cron run reports on the day that just
 // finished. Orgs are flat and isolated (see app/api/cron/daily-activity-report),
 // so this always reports on exactly one org, never a multi-org rollup.
-export async function sendDailyActivityReportEmail(orgId: string, date: Date = yesterday()): Promise<DailyReportResult> {
+// `force` (the admin's "Send now") sends even when the scheduled report is off.
+export async function sendDailyActivityReportEmail(
+  orgId: string,
+  date: Date = yesterday(),
+  opts: { force?: boolean } = {},
+): Promise<DailyReportResult> {
   const { start, end } = dayRange(date)
   const reportDate = start.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
+
+  const org = await prisma.organization.findUnique({
+    where: { id: orgId },
+    select: { dailyReportEnabled: true, dailyReportRecipients: true },
+  })
+  if (org && !org.dailyReportEnabled && !opts.force) return { recipients: [], reportDate, skipped: 'disabled' }
 
   const [admins, createdLeads, wonLeads, activities] = await Promise.all([
     prisma.user.findMany({
@@ -87,7 +99,8 @@ export async function sendDailyActivityReportEmail(orgId: string, date: Date = y
     }
   }
 
-  const recipients = admins.map((a) => a.email)
+  // The org's own list (executives need not be users), else every active admin.
+  const recipients = org?.dailyReportRecipients.length ? org.dailyReportRecipients : admins.map((a) => a.email)
   const subject = `Daily activity report — ${reportDate}`
   const body = lines.join('\n')
   // One recipient list on a single send, rather than one connection per
@@ -95,6 +108,8 @@ export async function sendDailyActivityReportEmail(orgId: string, date: Date = y
   // Sent from an admin's connected Gmail (HTTPS) when one exists: plain
   // SMTP is blocked on Render. sendEmailAs falls back to the org/global
   // SMTP mailbox when nobody has connected Gmail.
+  // The mailbox belongs to an admin (their Gmail, else the org's SMTP), so an org with no active admin can't send.
+  if (admins.length === 0) return { recipients: [], reportDate, skipped: 'no_admin' }
   if (recipients.length > 0) {
     const sender = admins.find((a) => a.gmailRefreshTokenEnc) ?? admins[0]
     await sendEmailAs(sender.id, { to: recipients.join(', '), subject, body })

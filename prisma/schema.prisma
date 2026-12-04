@@ -43,6 +43,11 @@ model Organization {
   // Hex accent (e.g. "#5b8cff") used for the org's chrome; null = default.
   brandColor  String?
 
+  // Daily activity report (lib/dailyReportEmail.ts). Recipients are any
+  // addresses (executives need not be users); empty = all active admins.
+  dailyReportEnabled    Boolean  @default(true)
+  dailyReportRecipients String[] @default([])
+
   // Scopes an admin-generated key to this org alone for
   // app/api/external/reports — null until an admin generates one from
   // Settings. Plaintext + unique index, same convention as Invite.code and

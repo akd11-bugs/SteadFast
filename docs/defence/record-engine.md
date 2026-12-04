@@ -182,3 +182,38 @@ writes an `AuditLog` row (`records_enabled` / `records_disabled`) with the actin
 - An admin removes Records while a member has a record page open: that member's next request gets 404. Accepted.
 - The audit write runs after the update without a transaction; if it fails the switch still applied and the
   admin sees an error. Accepted: the flag is harmless to flip back.
+
+## Step 2½b: "Lead" field type — link a record to an existing lead
+
+**What it does.** An admin adds a field of type **Lead** to any record type (e.g. Merchant accounts → "Merchant
+lead"). Members pick a lead by searching company, person or email; the cell links to `/leads/<id>`. The table can
+filter "Lead is …", and the lead's own page lists every record that points at it ("Accounts · via Merchant lead").
+Leads themselves are never written.
+
+**Why X instead of Y.**
+- A new field type instead of a link field targeting leads: link fields point at record types and are stored as
+  id arrays with backlinks, filters and titles built around `ObjectRecord`. Leads live in their own table with
+  their own scope (`leadScope`), so a separate type keeps both paths simple and each check honest.
+- One lead per field, not many: "this account belongs to this merchant" is the case asked for. Add a list later
+  if needed.
+- Picker reuses `GET /api/leads/search` (the TopBar's search), so it already applies `leadScope` and rate limits.
+
+**Malicious actors.**
+- Rep linking another rep's lead, or anyone linking another org's lead (to probe ids or show a foreign lead's
+  name): `checkReferences` counts the lead with `leadScope(user)` (`lib/records/scope.ts`) → 400 "lead not found".
+  Tested in `test/recordEngine.test.ts` ("links a lead only when the caller can see it").
+- Reading a lead's name through a record: titles load via `GET /api/leads/:id`, which applies `leadScope`; a lead
+  the viewer can't see shows "Lead not available".
+- Lead page backlinks: each record type's `recordScope` applies, so a rep never sees records they couldn't open.
+
+**Data structures.** No schema change. The value is the lead id as a JSON string in `ObjectRecord.values`
+(validated by `validateValue` case `lead`). Backlinks on the lead page use the JSON path filter
+`values -> key = leadId` over the org's `type = 'lead'` fields, capped at 50 per field.
+
+**Where it fails.**
+- A linked lead is later deleted or reassigned: the record keeps the id and shows "Lead not available"; editing
+  other fields still works (only a *changed* lead value is re-checked, `app/api/records/[id]/route.ts`).
+- Each cell fetches the whole lead for its name (`shortcut:` in `components/records/fields.tsx`); fine for a page
+  of records, add a slim endpoint if tables get slow.
+- Lead page backlinks are not indexed by lead id (JSONB scan within the org's records of that type); fine at
+  current volumes, same `shortcut:` as links.

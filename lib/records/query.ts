@@ -26,7 +26,7 @@ export interface QueryInput {
 const SYSTEM_SORTS = { createdAt: Prisma.sql`"createdAt"`, updatedAt: Prisma.sql`"updatedAt"` } as const
 const NUMERIC = new Set(['number', 'currency'])
 const ARRAY = new Set(['multi_select', 'link'])
-const UNSORTABLE = new Set(['multi_select', 'person', 'link'])
+const UNSORTABLE = new Set(['multi_select', 'person', 'link', 'lead'])
 const TEXTUAL = new Set(['text', 'long_text', 'email', 'phone', 'url'])
 export const MAX_PAGE_SIZE = 100
 const MAX_FILTERS = 20

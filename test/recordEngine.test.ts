@@ -6,9 +6,14 @@ vi.mock('@/lib/db', () => ({ prisma: prismaStub }))
 vi.mock('@/lib/session', async () => {
   const { NextResponse } = await import('next/server')
   const { session } = await import('./routeHarness')
+  const isAdmin = (u: { role?: string }) => u?.role === 'admin'
+  const isOperations = (u: { role?: string }) => u?.role === 'operations'
   return {
-    isAdmin: (u: { role?: string }) => u?.role === 'admin',
-    isOperations: (u: { role?: string }) => u?.role === 'operations',
+    isAdmin,
+    isOperations,
+    // Mirrors lib/session.ts exactly.
+    leadScope: (u: { role?: string; id: string; visibleOrgIds: string[] }) =>
+      isAdmin(u) || isOperations(u) ? { orgId: { in: u.visibleOrgIds } } : { orgId: { in: u.visibleOrgIds }, ownerId: u.id },
     requireApiUser: async () => session.user ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
   }
 })
@@ -84,6 +89,7 @@ const FIELD_B = { ...FIELD_A, id: 'f-b', orgId: 'org-b', objectTypeId: 'obj-b' }
 // Self-link on obj-a and a person field, for reference checks.
 const LINK_A = { ...FIELD_A, id: 'f-link', key: 'rel_k', label: 'Related', type: 'link', config: { targetObjectTypeId: 'obj-a' }, position: 1 }
 const PERSON_A = { ...FIELD_A, id: 'f-person', key: 'rep_k', label: 'Rep', type: 'person', position: 2 }
+const LEAD_A = { ...FIELD_A, id: 'f-lead', key: 'lead_k', label: 'Lead', type: 'lead', position: 3 }
 const rec = (id: string, orgId: string, objectTypeId: string, ownerId: string) => ({
   id, orgId, objectTypeId, ownerId, values: { title_x1y2: 'x' }, createdById: ownerId, createdAt: new Date(), updatedAt: new Date(),
 })
@@ -103,7 +109,12 @@ beforeEach(() => {
     { id: 'u-b', orgId: 'org-b', isActive: true },
   ]
   db.objectRecord = [rec('r-mine', 'org-a', 'obj-a', 'u-sales'), rec('r-other', 'org-a', 'obj-a', 'u-other'), rec('r-b', 'org-b', 'obj-b', 'u-b')]
-  for (const m of ['objectType', 'objectField', 'objectRecord', 'user']) fake(m)
+  db.lead = [
+    { id: 'l-mine', orgId: 'org-a', ownerId: 'u-sales' },
+    { id: 'l-other', orgId: 'org-a', ownerId: 'u-other' },
+    { id: 'l-b', orgId: 'org-b', ownerId: 'u-b' },
+  ]
+  for (const m of ['objectType', 'objectField', 'objectRecord', 'user', 'lead']) fake(m)
   results.set('organization.findFirst', { recordEngineEnabled: true })
   session.user = asUser()
 })
@@ -289,6 +300,17 @@ describe('records', () => {
     const res = await recordsRoute.POST(jsonReq({ values: { rep_k: 'u-b' } }), params('obj-a'))
     expect(res.status).toBe(400)
     expect(calls.some((c) => c.op === 'create')).toBe(false)
+  })
+
+  it("links a lead only when the caller can see it (own org; a rep's own leads)", async () => {
+    db.objectField.push({ ...LEAD_A })
+    expect((await recordsRoute.POST(jsonReq({ values: { lead_k: 'l-b' } }), params('obj-a'))).status).toBe(400)
+    expect((await recordsRoute.POST(jsonReq({ values: { lead_k: 'l-other' } }), params('obj-a'))).status).toBe(400)
+    expect(calls.some((c) => c.op === 'create')).toBe(false)
+    const where = calls.find((c) => c.model === 'lead' && c.op === 'count')!.args.where
+    expect(where).toEqual({ id: 'l-b', orgId: { in: ['org-a'] }, ownerId: 'u-sales' })
+    session.user = asUser(ADMIN)
+    expect((await recordsRoute.POST(jsonReq({ values: { lead_k: 'l-b' } }), params('obj-a'))).status).toBe(400)
   })
 
   it('checks only newly added link ids on edit, so a stale existing link does not block it', async () => {

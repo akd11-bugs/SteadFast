@@ -47,6 +47,7 @@ export const TYPE_LABELS: { [K in FieldType]: string } = {
   multi_select: 'Multi-select',
   person: 'Person',
   link: 'Link to record',
+  lead: 'Lead',
   email: 'Email',
   phone: 'Phone',
   url: 'URL',

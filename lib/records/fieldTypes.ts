@@ -13,6 +13,7 @@ export const FIELD_TYPES = [
   'multi_select',
   'person',
   'link',
+  'lead',
   'email',
   'phone',
   'url',
@@ -161,6 +162,11 @@ export function validateValue(field: FieldDef, raw: unknown): { value: Value } |
     }
     case 'person': {
       if (typeof raw !== 'string' || !ID_RE.test(raw)) return bad('must be a user id')
+      return { value: raw }
+    }
+    case 'lead': {
+      // One lead id from the org's existing CRM; checkReferences confirms the caller can see it.
+      if (typeof raw !== 'string' || !ID_RE.test(raw)) return bad('must be a lead id')
       return { value: raw }
     }
     case 'link': {

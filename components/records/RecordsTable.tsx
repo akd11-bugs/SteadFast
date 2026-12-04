@@ -24,7 +24,7 @@ import {
   type PersonDTO,
   type RecordDTO,
 } from '@/lib/records/client'
-import { CellValue, FieldInput, LinkPicker, useRecordTitles } from './fields'
+import { CellValue, FieldInput, LeadPicker, LinkPicker, useLeadTitles, useRecordTitles } from './fields'
 import { RecordsBoard, RecordsCalendar } from './RecordViews'
 import { SavedViewsMenu } from '@/components/leads/SavedViewsMenu'
 
@@ -64,6 +64,7 @@ function opsFor(type: FieldType): Op[] {
     case 'multi_select':
       return ['contains', 'empty', 'not_empty']
     case 'link':
+    case 'lead':
       return ['eq', 'empty', 'not_empty']
     default:
       return ['contains', 'eq', 'empty', 'not_empty']
@@ -213,7 +214,7 @@ export function RecordsTable({
   }
 
   // The server rejects sorting by these (array or id values with no useful order).
-  const UNSORTABLE = new Set(['multi_select', 'person', 'link'])
+  const UNSORTABLE = new Set(['multi_select', 'person', 'link', 'lead'])
   const columns: { key: string; label: string; sortable: boolean }[] = [
     ...fields.map((f) => ({ key: f.key, label: f.label, sortable: !UNSORTABLE.has(f.type) })),
     { key: 'updatedAt', label: 'Updated', sortable: true },
@@ -447,6 +448,9 @@ function FilterBar({
   const linkTitle = useRecordTitles(
     filters.filter((f) => fields.find((x) => x.key === f.field)?.type === 'link' && typeof f.value === 'string').map((f) => String(f.value)),
   )
+  const leadTitle = useLeadTitles(
+    filters.filter((f) => fields.find((x) => x.key === f.field)?.type === 'lead' && typeof f.value === 'string').map((f) => String(f.value)),
+  )
 
   function pickField(key: string) {
     const f = fields.find((x) => x.key === key)
@@ -472,6 +476,7 @@ function FilterBar({
     else if (fd.type === 'person') v = people.find((p) => p.id === f.value)?.name ?? v
     else if (fd.type === 'date' && v) v = formatDate(v)
     else if (fd.type === 'link' && v) v = linkTitle(v)
+    else if (fd.type === 'lead' && v) v = leadTitle(v)
     else v = findOption(fd.config, v)?.label ?? v
     return `${fd.label} ${opLabel(f.op, fd.type)}${v ? ` ${v}` : ''}`
   }
@@ -520,6 +525,10 @@ function FilterBar({
               (field.type === 'link' ? (
                 <div className="w-64">
                   <LinkPicker id="filter-link" field={field} ids={value ? [value] : []} onChange={(ids) => setValue(Array.isArray(ids) ? (ids.at(-1) ?? '') : '')} />
+                </div>
+              ) : field.type === 'lead' ? (
+                <div className="w-64">
+                  <LeadPicker id="filter-lead" leadId={value} onChange={(d) => setValue(typeof d === 'string' ? d : '')} />
                 </div>
               ) : valueChoices ? (
                 <Select value={value} onValueChange={setValue}>

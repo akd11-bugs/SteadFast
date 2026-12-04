@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/db'
-import { isAdmin, isOperations, type SessionUser } from '@/lib/session'
+import { isAdmin, isOperations, leadScope, type SessionUser } from '@/lib/session'
 import { readConfig, type FieldDef, type Value } from './fieldTypes'
 
 // The record engine's tenant boundary — its leadScope(). Every ObjectRecord
@@ -55,6 +55,10 @@ export async function checkReferences(
     if (f.type === 'person') {
       const n = await prisma.user.count({ where: { id: String(v), orgId: user.orgId, isActive: true } })
       if (n === 0) errors.push(`${f.label}: no such person`)
+    } else if (f.type === 'lead') {
+      // leadScope: a sales rep can link only leads they own, so a link can't probe other leads' ids.
+      const n = await prisma.lead.count({ where: { id: String(v), ...leadScope(user) } })
+      if (n === 0) errors.push(`${f.label}: lead not found`)
     } else if (f.type === 'link') {
       const ids = v as string[]
       const target = await prisma.objectType.findFirst({

@@ -30,13 +30,23 @@ const NONE = '__none__'
 const titleCache = new Map<string, string>()
 const inflight = new Map<string, Promise<void>>()
 
+type LeadSummary = { company?: { name: string } | null; person?: { name: string } | null }
+const leadLabel = (l: LeadSummary) => l.company?.name || l.person?.name || 'Unnamed lead'
+
 function loadTitle(id: string): Promise<void> {
   const pending = inflight.get(id)
   if (pending) return pending
-  const p = api<{ record: RecordDTO; fields: FieldDTO[] }>(`/api/records/${encodeURIComponent(id)}`)
-    .then((d) => void titleCache.set(id, recordTitle(d.fields, d.record.values, id)))
-    // Display-only fallback (deleted or hidden record): show the id, as specified.
-    .catch(() => void titleCache.set(id, id))
+  const leadId = id.startsWith('lead:') ? id.slice(5) : null
+  // shortcut: GET /api/leads/:id returns the whole lead (with activities) for one name; add a slim endpoint if record pages get slow.
+  const p = (
+    leadId
+      ? api<{ lead: LeadSummary }>(`/api/leads/${encodeURIComponent(leadId)}`).then((d) => void titleCache.set(id, leadLabel(d.lead)))
+      : api<{ record: RecordDTO; fields: FieldDTO[] }>(`/api/records/${encodeURIComponent(id)}`).then(
+          (d) => void titleCache.set(id, recordTitle(d.fields, d.record.values, id)),
+        )
+  )
+    // Display-only fallback (deleted or hidden): a record shows its id, as specified; a lead a rep can't see says so.
+    .catch(() => void titleCache.set(id, leadId ? 'Lead not available' : id))
     .finally(() => inflight.delete(id))
   inflight.set(id, p)
   return p
@@ -59,6 +69,23 @@ export function useRecordTitles(ids: string[]): (id: string) => string {
     }
   }, [key])
   return (id) => titleCache.get(id) ?? id
+}
+
+export function useLeadTitles(ids: string[]): (id: string) => string {
+  const title = useRecordTitles(ids.map((id) => `lead:${id}`))
+  return (id) => {
+    const t = title(`lead:${id}`)
+    return t === `lead:${id}` ? 'Loading…' : t
+  }
+}
+
+function LeadName({ id }: { id: string }) {
+  const title = useLeadTitles([id])
+  return (
+    <a href={`/leads/${encodeURIComponent(id)}`} className="text-primary underline-offset-2 hover:underline" onClick={(e) => e.stopPropagation()}>
+      {title(id)}
+    </a>
+  )
 }
 
 // ---- display ----------------------------------------------------------
@@ -117,6 +144,8 @@ export function CellValue({
       return <>{people.find((p) => p.id === value)?.name ?? 'Unknown user'}</>
     case 'link':
       return <>{(Array.isArray(value) ? value : []).map(title).join(', ')}</>
+    case 'lead':
+      return <LeadName id={String(value)} />
     default:
       return <>{String(value)}</>
   }
@@ -210,6 +239,8 @@ export function FieldInput({
     }
     case 'link':
       return <LinkPicker id={id} field={field} ids={Array.isArray(draft) ? draft : []} onChange={onChange} />
+    case 'lead':
+      return <LeadPicker id={id} leadId={s} onChange={onChange} />
     default: {
       // Numbers are text so bad input reaches the server (type=number reports '' and would clear the value).
       const inputType =
@@ -342,6 +373,86 @@ export function LinkPicker({ id, field, ids, onChange }: { id: string; field: Fi
               </button>
             </li>
           ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+// Picks one of the org's existing leads (same search the TopBar uses, so a sales
+// rep only finds their own leads). The server re-checks in checkReferences.
+export function LeadPicker({ id, leadId, onChange }: { id: string; leadId: string; onChange: (d: Draft) => void }) {
+  const title = useLeadTitles(leadId ? [leadId] : [])
+  const [q, setQ] = useState('')
+  const [results, setResults] = useState<{ id: string; title: string }[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const term = q.trim()
+    if (term.length < 2) return setResults([])
+    const ctrl = new AbortController()
+    const t = setTimeout(() => {
+      setLoading(true)
+      api<{ leads: ({ id: string } & LeadSummary)[] }>(`/api/leads/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal })
+        .then((d) => {
+          setError(null)
+          setResults(
+            d.leads.map((l) => {
+              primeTitle(`lead:${l.id}`, leadLabel(l))
+              return { id: l.id, title: leadLabel(l) }
+            }),
+          )
+        })
+        .catch((e) => !ctrl.signal.aborted && setError(errorMessage(e)))
+        .finally(() => !ctrl.signal.aborted && setLoading(false))
+    }, 250)
+    return () => {
+      clearTimeout(t)
+      ctrl.abort()
+    }
+  }, [q])
+
+  return (
+    <div className="space-y-2">
+      {leadId && (
+        <Badge variant="secondary" className="gap-1 pr-1">
+          <span className="max-w-[12rem] truncate">{title(leadId)}</span>
+          <button type="button" aria-label={`Remove ${title(leadId)}`} className="rounded p-0.5 hover:bg-muted" onClick={() => onChange('')}>
+            <X className="h-3 w-3" />
+          </button>
+        </Badge>
+      )}
+      <div className="relative">
+        <Input
+          id={id}
+          placeholder="Search leads by company, person or email…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+        />
+        {loading && <Loader2 className="absolute right-2 top-2.5 h-4 w-4 animate-spin text-muted-foreground" aria-hidden />}
+      </div>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+      {results.length > 0 && (
+        <ul className="max-h-40 overflow-y-auto rounded-md border text-sm">
+          {results
+            .filter((r) => r.id !== leadId)
+            .map((r) => (
+              <li key={r.id}>
+                <button
+                  type="button"
+                  className="w-full truncate px-3 py-1.5 text-left hover:bg-muted"
+                  onClick={() => {
+                    onChange(r.id)
+                    setQ('')
+                    setResults([])
+                  }}
+                >
+                  {r.title}
+                </button>
+              </li>
+            ))}
         </ul>
       )}
     </div>

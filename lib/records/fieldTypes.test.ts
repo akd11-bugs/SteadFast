@@ -17,11 +17,13 @@ describe('validateValue', () => {
     expect(validateValue(f('date'), '2026-02-28')).toEqual({ value: '2026-02-28' })
     expect(validateValue(status, 'won')).toEqual({ value: 'won' })
     expect(validateValue(f('link'), 'rec_1')).toEqual({ value: ['rec_1'] })
+    expect(validateValue(f('lead'), 'cm_lead1')).toEqual({ value: 'cm_lead1' })
     expect(validateValue(f('text'), '')).toEqual({ value: null })
   })
 
   it('rejects bad values', () => {
     expect(validateValue(f('number'), 'abc')).toHaveProperty('error')
+    expect(validateValue(f('lead'), ['a', 'b'])).toHaveProperty('error')
     expect(validateValue(f('date'), '2026-02-30')).toHaveProperty('error')
     expect(validateValue(status, 'lost')).toHaveProperty('error')
     expect(validateValue(f('checkbox'), 'yes')).toHaveProperty('error')

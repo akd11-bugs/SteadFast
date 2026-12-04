@@ -54,12 +54,13 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const fields = await listFields(objectType.id, objectType.orgId)
     const checked = validateValues(fields, body.values, { partial: true })
     if ('errors' in checked) return badRequest('invalid values', checked.errors)
-    // Only newly added link ids are checked: an id already on the record may
+    // Only newly added link ids (and a changed lead) are checked: an id already on the record may
     // since be deleted or hidden from this user and must not block the edit.
     const old = (current.values ?? {}) as { [key: string]: unknown }
     const toCheck = { ...checked.values }
     for (const f of fields) {
       const v = toCheck[f.key]
+      if (f.type === 'lead' && v === old[f.key]) delete toCheck[f.key]
       if (f.type !== 'link' || !Array.isArray(v)) continue
       const had = new Set(Array.isArray(old[f.key]) ? (old[f.key] as string[]) : [])
       const added = v.filter((x) => !had.has(x))

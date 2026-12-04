@@ -95,3 +95,4 @@ Residual: `set-password` still passes the request origin as `redirectTo` to Neon
 - The vulnerable code runs, if at all, on Neon's side, and Neon patches it.
 - Upgrading would not clear the warning: the newest `@neondatabase/auth` (0.7.0-beta) pins `better-auth` 1.7.6, still inside the flagged range.
 - Revisit when Neon ships a release on `better-auth` >= 1.7.7, or if we ever run Better Auth ourselves.
+- [Lead search and per-field filters](lead-search-filters.md) — phone/email search, Add filter on every lead field.

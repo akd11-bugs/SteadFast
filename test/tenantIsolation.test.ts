@@ -64,6 +64,7 @@ const viewsIdRoute = await import('@/app/api/views/[id]/route')
 const viewsRoute = await import('@/app/api/views/route')
 const dashboardRoute = await import('@/app/api/dashboard/route')
 const recordsSettingRoute = await import('@/app/api/settings/records/route')
+const leadSearchRoute = await import('@/app/api/leads/search/route')
 const tasksIdRoute = await import('@/app/api/tasks/[id]/route')
 const companiesIdRoute = await import('@/app/api/companies/[id]/route')
 const leadDetailPage = (await import('@/app/leads/[id]/page')).default
@@ -485,5 +486,24 @@ describe('PUT /api/settings/records', () => {
     expect(res.status).toBe(200)
     const upd = calls.find((c) => c.model === 'organization' && c.op === 'update')!
     expect(upd.args).toEqual({ where: { id: 'org-a' }, data: { recordEngineEnabled: true } })
+  })
+})
+
+describe('GET /api/leads/search by phone', () => {
+  it("matches digits only inside the user's orgs, then re-applies leadScope", async () => {
+    results.set('$raw.$queryRaw', [{ id: 'l-phone' }])
+    const res = await leadSearchRoute.GET(new Request('http://test/api/leads/search?q=%2B91%2098765'))
+    expect(res.status).toBe(200)
+    const rawCall = calls.find((c) => c.model === '$raw')!
+    expect(rawCall.args.values).toEqual([['org-a'], '%9198765%', '%9198765%'])
+    const where = calls.find((c) => c.model === 'lead' && c.op === 'findMany')!.args.where as { orgId: unknown; ownerId: unknown; OR: unknown[] }
+    expect(where.orgId).toEqual({ in: ['org-a'] })
+    expect(where.ownerId).toBe('u-sales')
+    expect(where.OR).toContainEqual({ id: { in: ['l-phone'] } })
+  })
+
+  it('skips the phone lookup for short or non-numeric queries', async () => {
+    await leadSearchRoute.GET(new Request('http://test/api/leads/search?q=acme'))
+    expect(calls.some((c) => c.model === '$raw')).toBe(false)
   })
 })

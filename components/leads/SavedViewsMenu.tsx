@@ -24,6 +24,8 @@ export interface LeadViewFilters {
   sortKey: string
   columns?: string[]
   calculations?: Record<string, string>
+  // Per-field filters (lib/leadColumnFilters.ts); older views have none.
+  fieldFilters?: import('@/lib/leadColumnFilters').ColumnFilter[]
   // A fixed set of lead ids — how the whiteboard's "save a circled group of
   // notes as a segment" action creates a view. When present, the leads page
   // shows exactly these leads and ignores stageFilter/sourceFilter/search;

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db'
 import { requireApiUser, leadScope } from '@/lib/session'
 import { checkRateLimit } from '@/lib/rateLimit'
@@ -22,6 +23,22 @@ export async function GET(req: Request) {
   const q = url.searchParams.get('q')?.trim() ?? ''
   if (q.length < 2) return NextResponse.json({ leads: [] })
 
+  // Phone numbers are stored as typed ("+91 98765 43210"), so match on digits
+  // only. The raw query just finds candidate ids within the user's orgs; the
+  // findMany below re-applies the full leadScope (a rep's own leads only).
+  const digits = q.replace(/\D/g, '')
+  const phoneIds =
+    digits.length >= 4
+      ? (
+          await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+            SELECT l."id" FROM "Lead" l LEFT JOIN "Person" p ON p."id" = l."personId"
+            WHERE l."orgId" = ANY(${user.visibleOrgIds})
+              AND (regexp_replace(COALESCE(l."phone", ''), '\\D', '', 'g') LIKE ${`%${digits}%`}
+                OR regexp_replace(COALESCE(p."phone", ''), '\\D', '', 'g') LIKE ${`%${digits}%`})
+            LIMIT 50`)
+        ).map((r) => r.id)
+      : []
+
   const leads = await prisma.lead.findMany({
     where: {
       ...leadScope(user),
@@ -29,6 +46,8 @@ export async function GET(req: Request) {
         { company: { is: { name: { contains: q, mode: 'insensitive' } } } },
         { person: { is: { name: { contains: q, mode: 'insensitive' } } } },
         { email: { contains: q, mode: 'insensitive' } },
+        { person: { is: { email: { contains: q, mode: 'insensitive' } } } },
+        ...(phoneIds.length ? [{ id: { in: phoneIds } }] : []),
       ],
     },
     select: { id: true, stage: true, company: { select: { name: true } }, person: { select: { name: true } } },

@@ -26,6 +26,8 @@ import { SavedViewsMenu, type LeadViewFilters } from '@/components/leads/SavedVi
 import { DataTable, type Calculation } from '@/components/shared/DataTable'
 import { LeadListItemCard } from '@/components/leads/LeadListItemCard'
 import { getLeadColumns } from '@/lib/tableColumns'
+import { applyFilters, matchesSearch, type ColumnFilter } from '@/lib/leadColumnFilters'
+import { LeadFilterBar } from '@/components/leads/LeadFilterBar'
 import {
   boardColumnFor,
   boardColumnToInput,
@@ -81,6 +83,7 @@ export function LeadsTable({
   // leads, not a predicate) — overrides stage/source/search entirely while active.
   const [leadIdFilter, setLeadIdFilter] = useState<Set<string> | null>(null)
   const [sortKey, setSortKey] = useState<SortKey>('date')
+  const [fieldFilters, setFieldFilters] = useState<ColumnFilter[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkStage, setBulkStage] = useState<BoardColumnKey | ''>('')
   const [bulkOwnerId, setBulkOwnerId] = useState('')
@@ -94,14 +97,16 @@ export function LeadsTable({
   const allColumns = useMemo(() => getLeadColumns(customFieldDefs ?? [], columnLabels), [customFieldDefs, columnLabels])
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    const rows = initialLeads.filter((l) => {
-      if (leadIdFilter) return leadIdFilter.has(l.id)
-      if (stageFilter !== 'all' && boardColumnFor(l) !== stageFilter) return false
-      if (sourceFilter !== 'all' && l.source !== sourceFilter) return false
-      if (q && !(`${l.company.name} ${l.person?.name ?? ''} ${l.email} ${l.industry ?? ''}`.toLowerCase().includes(q))) return false
-      return true
-    })
+    const rows = applyFilters(
+      initialLeads.filter((l) => {
+        if (leadIdFilter) return leadIdFilter.has(l.id)
+        if (stageFilter !== 'all' && boardColumnFor(l) !== stageFilter) return false
+        if (sourceFilter !== 'all' && l.source !== sourceFilter) return false
+        return matchesSearch(l, search)
+      }),
+      allColumns,
+      leadIdFilter ? [] : fieldFilters,
+    )
 
     const sorted = [...rows]
     if (sortKey === 'date') {
@@ -112,7 +117,7 @@ export function LeadsTable({
       sorted.sort((a, b) => columnKeys.indexOf(boardColumnFor(a)) - columnKeys.indexOf(boardColumnFor(b)))
     }
     return sorted
-  }, [initialLeads, search, stageFilter, sourceFilter, sortKey, columnKeys, leadIdFilter])
+  }, [initialLeads, search, stageFilter, sourceFilter, sortKey, columnKeys, leadIdFilter, allColumns, fieldFilters])
 
   const allVisibleSelected = filtered.length > 0 && filtered.every((l) => selected.has(l.id))
 
@@ -187,7 +192,7 @@ export function LeadsTable({
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by company, POC, email, industry…"
+            placeholder="Search company, POC, email, phone…"
             className="pl-9 h-9"
           />
         </div>
@@ -231,7 +236,7 @@ export function LeadsTable({
         </Select>
         <SavedViewsMenu<LeadViewFilters>
           viewType="leads"
-          filters={{ search, stageFilter, sourceFilter, sortKey, columns: visibleColumns, calculations }}
+          filters={{ search, stageFilter, sourceFilter, sortKey, columns: visibleColumns, calculations, fieldFilters }}
           onApply={(v) => {
             if (v.leadIds?.length) {
               setLeadIdFilter(new Set(v.leadIds))
@@ -244,6 +249,7 @@ export function LeadsTable({
             setSortKey((Object.keys(SORT_LABELS) as string[]).includes(v.sortKey) ? (v.sortKey as SortKey) : 'date')
             if (v.columns?.length) setVisibleColumns(v.columns)
             if (v.calculations) setCalculations(v.calculations as Record<string, Calculation>)
+            setFieldFilters(Array.isArray(v.fieldFilters) ? v.fieldFilters : [])
           }}
         />
         {leadIdFilter && (
@@ -258,6 +264,8 @@ export function LeadsTable({
           {filtered.length} of {initialLeads.length} leads
         </span>
       </div>
+
+      {!leadIdFilter && <LeadFilterBar columns={allColumns} rows={initialLeads} filters={fieldFilters} onChange={setFieldFilters} />}
 
       {selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border bg-accent/40 px-3 py-2">

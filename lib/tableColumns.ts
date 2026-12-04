@@ -26,7 +26,14 @@ export interface TableColumn<TRow> {
   // (getValue) and calculation (getNumericValue) are separate on purpose:
   // a formatted "₹1,20,000" string isn't safe to re-parse for math.
   getNumericValue?: (row: TRow) => number | null
+  // What filters compare (lib/leadColumnFilters.ts). Dates give YYYY-MM-DD so
+  // ranges compare as strings; unset means "the displayed text".
+  getFilterValue?: (row: TRow) => string | null
 }
+
+// A stored timestamp as the India calendar day it falls on (YYYY-MM-DD).
+const day = (v: Date | string | null | undefined) =>
+  v ? new Date(v).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : null
 
 export interface CompanyRow {
   id: string
@@ -71,14 +78,34 @@ export function getLeadColumns(customFieldDefs: LeadFieldOption[], columnLabels:
       getValue: (l) => formatCurrency(l.estimatedVolume),
       getNumericValue: (l) => l.estimatedVolume,
     },
-    { key: 'ownerName', label: 'Owner', type: 'text', getValue: (l) => l.ownerName },
-    { key: 'createdAt', label: 'Created', type: 'date', getValue: (l) => formatDate(l.createdAt) },
+    { key: 'ownerName', label: 'Owner', type: 'select', getValue: (l) => l.ownerName },
+    { key: 'createdAt', label: 'Created', type: 'date', getValue: (l) => formatDate(l.createdAt), getFilterValue: (l) => day(l.createdAt) },
     {
       key: 'lastActivityAt',
       label: 'Last activity',
       type: 'date',
       getValue: (l) => (l.lastActivityAt ? formatDate(l.lastActivityAt) : '—'),
+      getFilterValue: (l) => day(l.lastActivityAt),
     },
+    {
+      key: 'expectedCloseDate',
+      label: 'Expected close',
+      type: 'date',
+      getValue: (l) => (l.expectedCloseDate ? formatDate(l.expectedCloseDate) : '—'),
+      getFilterValue: (l) => day(l.expectedCloseDate),
+    },
+    { key: 'wonAt', label: 'Won on', type: 'date', getValue: (l) => (l.wonAt ? formatDate(l.wonAt) : '—'), getFilterValue: (l) => day(l.wonAt) },
+    {
+      key: 'onboardedAt',
+      label: 'Onboarded on',
+      type: 'date',
+      getValue: (l) => (l.onboardedAt ? formatDate(l.onboardedAt) : '—'),
+      getFilterValue: (l) => day(l.onboardedAt),
+    },
+    { key: 'assignedOpsName', label: 'Ops owner', type: 'select', getValue: (l) => l.assignedOpsName ?? '—' },
+    { key: 'website', label: 'Website', type: 'text', getValue: (l) => l.website ?? '—' },
+    { key: 'pocPhone', label: 'POC phone', type: 'text', getValue: (l) => l.person?.phone ?? '—' },
+    { key: 'pocEmail', label: 'POC email', type: 'text', getValue: (l) => l.person?.email ?? '—' },
   ]
 
   const custom: TableColumn<Lead>[] = customFieldDefs.map((def) => ({

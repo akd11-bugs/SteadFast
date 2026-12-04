@@ -729,3 +729,13 @@ model ObjectRecord {
   @@index([orgId, objectTypeId, updatedAt])
   @@index([values(ops: JsonbPathOps)], type: Gin)
 }
+
+// The org's dashboard on /records (record-engine spec, section 2). Widgets
+// are a validated JSON list (lib/records/dashboard.ts); only admins write it.
+// shortcut: one shared dashboard per org; add userId for private dashboards when someone asks.
+model Dashboard {
+  id        String   @id @default(cuid())
+  orgId     String   @unique
+  widgets   Json     @default("[]")
+  updatedAt DateTime @updatedAt
+}

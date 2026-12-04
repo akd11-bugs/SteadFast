@@ -35,6 +35,7 @@ const fieldsRoute = await import('@/app/api/objects/[id]/fields/route')
 const fieldIdRoute = await import('@/app/api/fields/[id]/route')
 const recordsRoute = await import('@/app/api/objects/[id]/records/route')
 const recordIdRoute = await import('@/app/api/records/[id]/route')
+const aggregateRoute = await import('@/app/api/objects/[id]/aggregate/route')
 
 type Row = { [k: string]: unknown }
 const db: { [model: string]: Row[] } = {}
@@ -300,5 +301,25 @@ describe('records', () => {
     expect((check.args.where as { id: { in: string[] } }).id.in).toEqual(['r-mine'])
     const bad = await recordIdRoute.PATCH(jsonReq({ values: { rel_k: ['r-gone', 'r-other'] } }, 'PATCH'), params('r-mine'))
     expect(bad.status).toBe(400)
+  })
+})
+
+describe('aggregate (dashboard widgets)', () => {
+  it('counts through recordScope: org, object and (restricted sales) owner are bound', async () => {
+    db.objectField.push({ ...FIELD_A, id: 'f-s', key: 'stage_k', type: 'status', config: { options: [{ key: 'a', label: 'A' }] } })
+    results.set('$raw.$queryRaw', [{ key: 'a', value: BigInt(2) }])
+    const res = await aggregateRoute.POST(jsonReq({ groupBy: 'stage_k', measure: 'count' }), params('obj-a'))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ rows: [{ key: 'a', value: 2 }] })
+    const q = calls.find((c) => c.op === '$queryRaw')!
+    expect(q.args.sql).toContain('GROUP BY 1')
+    expect(q.args.values).toEqual(expect.arrayContaining([['org-a'], 'obj-a', 'u-sales', 'stage_k']))
+  })
+
+  it("404s on another org's object and 400s on a non-allowlisted key", async () => {
+    expect((await aggregateRoute.POST(jsonReq({ measure: 'count' }), params('obj-b'))).status).toBe(404)
+    expect((await aggregateRoute.POST(jsonReq({ groupBy: 'x\"; DROP', measure: 'count' }), params('obj-a'))).status).toBe(400)
+    expect((await aggregateRoute.POST(jsonReq({ measure: 'sum', measureField: 'title_x1y2' }), params('obj-a'))).status).toBe(400)
+    expect(calls.some((c) => c.op === '$queryRaw')).toBe(false)
   })
 })

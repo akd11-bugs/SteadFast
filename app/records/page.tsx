@@ -6,6 +6,9 @@ import { requireUser, isAdmin } from '@/lib/session'
 import { engineEnabled } from '@/lib/records/scope'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { toFieldDTO } from '@/lib/records/client'
+import type { Widget } from '@/lib/records/dashboard'
+import { RecordsDashboard } from '@/components/records/Dashboard'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,9 +19,13 @@ export default async function RecordsIndexPage() {
   const objects = await prisma.objectType.findMany({
     where: { orgId: { in: user.visibleOrgIds } },
     orderBy: { position: 'asc' },
-    select: { id: true, key: true, name: true, _count: { select: { fields: true } } },
+    select: { id: true, key: true, name: true, fields: { orderBy: { position: 'asc' } } },
   })
   const admin = isAdmin(user)
+  const [dashboard, people] = await Promise.all([
+    prisma.dashboard.findUnique({ where: { orgId: user.orgId }, select: { widgets: true } }),
+    prisma.user.findMany({ where: { orgId: user.orgId }, select: { id: true, name: true, isActive: true }, orderBy: { name: 'asc' } }),
+  ])
 
   return (
     <div className="space-y-6">
@@ -35,6 +42,16 @@ export default async function RecordsIndexPage() {
           </Link>
         )}
       </div>
+
+      {objects.length > 0 && (
+        <RecordsDashboard
+          // Validated on write (PUT /api/dashboard); the cards cope with deleted objects/fields.
+          initial={(Array.isArray(dashboard?.widgets) ? dashboard.widgets : []) as unknown as Widget[]}
+          objects={objects.map((o) => ({ id: o.id, key: o.key, name: o.name, fields: o.fields.map(toFieldDTO) }))}
+          people={people}
+          admin={admin}
+        />
+      )}
 
       {objects.length === 0 ? (
         <Card>
@@ -63,7 +80,7 @@ export default async function RecordsIndexPage() {
                   <div className="min-w-0">
                     <p className="truncate font-medium">{o.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      {o._count.fields} field{o._count.fields === 1 ? '' : 's'}
+                      {o.fields.length} field{o.fields.length === 1 ? '' : 's'}
                     </p>
                   </div>
                 </CardContent>

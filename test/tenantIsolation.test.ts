@@ -62,6 +62,7 @@ const leadsRoute = await import('@/app/api/leads/[id]/route')
 const activitiesRoute = await import('@/app/api/activities/route')
 const viewsIdRoute = await import('@/app/api/views/[id]/route')
 const viewsRoute = await import('@/app/api/views/route')
+const dashboardRoute = await import('@/app/api/dashboard/route')
 const tasksIdRoute = await import('@/app/api/tasks/[id]/route')
 const companiesIdRoute = await import('@/app/api/companies/[id]/route')
 const leadDetailPage = (await import('@/app/leads/[id]/page')).default
@@ -440,5 +441,29 @@ describe('/skills/[skillId]?runId= — a saved run is tenant-scoped', () => {
   it('hides a whole-pipeline run from a sales user (it covers leads they cannot see)', async () => {
     results.set('skillRun.findFirst', { id: 'run-1', orgId: ORG, leadId: null })
     expect(await open('run-1')).toBeNull()
+  })
+})
+
+describe('PUT /api/dashboard', () => {
+  const put = (body: unknown) => new Request('http://test/api/dashboard', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const W = { id: 'w1abcd', type: 'number', title: 'Total', objectTypeId: 'obj-a', measure: 'count' }
+
+  it('is admin only', async () => {
+    results.set('organization.findFirst', { recordEngineEnabled: true })
+    const res = await dashboardRoute.PUT(put({ widgets: [W] }))
+    expect(res.status).toBe(403)
+    expect(calls.some((c) => c.op === 'upsert')).toBe(false)
+  })
+
+  it("validates against the caller org's own objects and saves under that org", async () => {
+    session.user = asUser({ id: 'u-admin', role: 'admin' })
+    results.set('organization.findFirst', { recordEngineEnabled: true })
+    results.set('objectType.findMany', [{ id: 'obj-a', fields: [] }])
+    expect((await dashboardRoute.PUT(put({ widgets: [{ ...W, objectTypeId: 'obj-b' }] }))).status).toBe(400)
+    const where = calls.find((c) => c.model === 'objectType' && c.op === 'findMany')!.args.where
+    expect(where).toEqual({ orgId: 'org-a' })
+    const ok = await dashboardRoute.PUT(put({ widgets: [W] }))
+    expect(ok.status).toBe(200)
+    expect(calls.find((c) => c.model === 'dashboard' && c.op === 'upsert')!.args.where).toEqual({ orgId: 'org-a' })
   })
 })

@@ -71,12 +71,14 @@ export function filterSql(field: FieldDef, f: Filter): Prisma.Sql | string {
   return `unknown filter op "${String(f.op)}"`
 }
 
-export async function queryRecords(
+// The WHERE clause every list and chart shares: tenant + owner scope, then
+// allowlisted filters and search. Returns an error string for a bad filter.
+function buildWhere(
   user: SessionUser,
   objectType: { id: string; restrictToOwner: boolean },
   fields: FieldDef[],
-  input: QueryInput,
-) {
+  input: { filters?: Filter[]; search?: string },
+): { where: Prisma.Sql } | { error: string } {
   const byKey = new Map(fields.map((f) => [f.key, f]))
   const scope = recordScope(user, objectType)
   const conds: Prisma.Sql[] = [
@@ -107,6 +109,19 @@ export async function queryRecords(
       conds.push(Prisma.sql`FALSE`)
     }
   }
+  return { where: Prisma.join(conds, ' AND ') }
+}
+
+export async function queryRecords(
+  user: SessionUser,
+  objectType: { id: string; restrictToOwner: boolean },
+  fields: FieldDef[],
+  input: QueryInput,
+) {
+  const byKey = new Map(fields.map((f) => [f.key, f]))
+  const built = buildWhere(user, objectType, fields, input)
+  if ('error' in built) return built
+  const { where } = built
 
   let order: Prisma.Sql = Prisma.sql`"updatedAt" DESC`
   if (input.sort) {
@@ -128,7 +143,6 @@ export async function queryRecords(
   const pageSize = Math.min(Math.max(1, Math.floor(input.pageSize ?? 50)), MAX_PAGE_SIZE)
   const rawPage = Number.isFinite(input.page) ? (input.page as number) : 1
   const page = Math.min(Math.max(1, Math.floor(rawPage)), 100_000)
-  const where = Prisma.join(conds, ' AND ')
 
   const [rows, count] = await Promise.all([
     prisma.$queryRaw<
@@ -139,4 +153,46 @@ export async function queryRecords(
     prisma.$queryRaw<{ n: bigint }[]>(Prisma.sql`SELECT COUNT(*)::bigint AS n FROM "ObjectRecord" WHERE ${where}`),
   ])
   return { records: rows, total: Number(count[0]?.n ?? 0), page, pageSize }
+}
+
+export const GROUPABLE = new Set(['status', 'select', 'person', 'checkbox'])
+export interface AggregateInput {
+  groupBy?: string
+  measure: 'count' | 'sum' | 'avg'
+  measureField?: string
+  filters?: Filter[]
+}
+
+// Totals for dashboard widgets: one row per group value (or one row with
+// key null when ungrouped). Same scope, allowlist and binding as lists.
+export async function aggregateRecords(
+  user: SessionUser,
+  objectType: { id: string; restrictToOwner: boolean },
+  fields: FieldDef[],
+  input: AggregateInput,
+): Promise<{ rows: { key: string | null; value: number }[] } | { error: string }> {
+  const byKey = new Map(fields.map((f) => [f.key, f]))
+  let measure: Prisma.Sql = Prisma.sql`COUNT(*)`
+  if (input.measure === 'sum' || input.measure === 'avg') {
+    const f = input.measureField ? byKey.get(input.measureField) : undefined
+    if (!f || !NUMERIC.has(f.type)) return { error: 'sum and average need a number or currency field' }
+    const v = Prisma.sql`(("values" ->> ${f.key}))::numeric`
+    measure = input.measure === 'sum' ? Prisma.sql`COALESCE(SUM(${v}), 0)` : Prisma.sql`COALESCE(AVG(${v}), 0)`
+  } else if (input.measure !== 'count') return { error: 'measure must be count, sum or avg' }
+
+  let group: Prisma.Sql | null = null
+  if (input.groupBy) {
+    const g = byKey.get(input.groupBy)
+    if (!g || !GROUPABLE.has(g.type)) return { error: 'group by needs a status, select, person or checkbox field' }
+    group = Prisma.sql`("values" ->> ${g.key})`
+  }
+
+  const built = buildWhere(user, objectType, fields, { filters: input.filters })
+  if ('error' in built) return built
+  const rows = await prisma.$queryRaw<{ key: string | null; value: Prisma.Decimal | bigint | number }[]>(
+    group
+      ? Prisma.sql`SELECT ${group} AS key, ${measure} AS value FROM "ObjectRecord" WHERE ${built.where} GROUP BY 1`
+      : Prisma.sql`SELECT NULL AS key, ${measure} AS value FROM "ObjectRecord" WHERE ${built.where}`,
+  )
+  return { rows: rows.map((r) => ({ key: r.key, value: Number(r.value) })) }
 }

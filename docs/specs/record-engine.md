@@ -205,8 +205,9 @@ can point at any Postgres region); regulatory sign-off is theirs.
 
 1. Engine core: objects, fields, records, links, validation, `recordScope`, query layer, Table view, settings
    UI to add objects/fields. **Done** (5c0eac6, 1a44901).
-2. Views: Kanban + Calendar tabs (**done**, cd07e6e), saved/shared views; editable status fields (pipelines);
-   configurable dashboard widgets; record types in the sidebar.
+2. Views: Kanban + Calendar tabs, saved/shared views, editable stages on the board, configurable dashboard
+   widgets, record types in the sidebar, link filters, linked records on a record's page. **Done** (cd07e6e,
+   20e2d9b, step 2c). Not yet: private dashboards, filters in the widget editor, matrix view.
 3. Teams + hand-off + onboarding pipeline.
 4. Fintech product features (section 6a): audit trail, `sensitive` field type.
 5. Templates + blank-canvas signup + the fintech templates (section 6); migration script for existing orgs.

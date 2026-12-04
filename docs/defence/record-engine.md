@@ -122,3 +122,35 @@ Residual (honest):
 - `shortcut:` The linked-records list shows the newest 50 per link field (`BACKLINK_LIMIT`).
 - A saved view whose fields were deleted later opens with those filters dropped (`applyView`).
 - `reassign` and record edits are not serialised. If a record is saved with the deleted stage in the instant the delete commits, it keeps that value, exactly as with the old 409 path. The board shows such a record under "No …", where it can be moved again.
+
+## Step 2c: dashboard widgets (`components/records/Dashboard.tsx`)
+
+**What it does.** The Records page opens with the org's dashboard. Admins add, edit, reorder and remove widgets. Everyone sees the dashboard, but each person's numbers cover only the records they can see.
+
+The four widget types:
+- **Number:** a count, sum or average.
+- **Bar:** grouped by a status, select, person or checkbox field.
+- **Funnel:** stages in their own order, with each stage's percentage of the first.
+- **Progress:** one bar split by each stage's share.
+
+| Decision | Rejected | Why |
+|---|---|---|
+| One `Dashboard` row per org, with `widgets` as a validated JSON list (`lib/records/dashboard.ts`). Add, edit, reorder and remove are each a `PUT` of the whole list | A `Widget` table | Reordering becomes one write, and the list is small (at most 24). `shortcut:` there are no private dashboards yet. Adding `userId` is the upgrade. |
+| Numbers come from `aggregateRecords` (`lib/records/query.ts`), which uses the same `buildWhere` as lists | A separate stats query | The tenant scope, owner scope, field allowlist and bound values are one code path, so a chart can't count more than its list shows. |
+| Bars are built from the field's own options first (`buckets`); values with no option go to a "No …" bucket | Bars from whatever the query returns | A stage with no records still shows at 0, and a new stage can't be dropped silently. |
+| Charts are plain CSS bars in theme colours or option colours | Recharts | It's a few divs, they follow the theme, and they render on the server's first paint. |
+
+**Malicious actors.**
+
+| Actor | Tries | What stops them |
+|---|---|---|
+| Member | Edits the dashboard | `PUT /api/dashboard` checks `canEditSchema`. Tested. |
+| Admin of org A | Points a widget at org B's object or fields | Widgets are validated against `objectType.findMany({ orgId: session org })`. Object ids and field keys outside it are rejected (400). Tested. |
+| Member | Reads totals beyond their scope by calling the aggregate API directly | `aggregateRecords` uses `recordScope`. A restricted sales rep's query binds `ownerId`, and another org's object returns 404. Tested. |
+| Member | Injects SQL through group, measure or filter keys | Keys must be fields of the object, of allowed types. Values are bound. Tested with a `DROP` key. |
+| Admin | Stores junk in widget JSON | `validateWidgets` rebuilds each widget from known keys only and caps titles, filters and count. |
+
+**Where it fails.**
+- A widget whose record type or field was deleted later shows "was deleted" instead of failing.
+- Widget filters are stored and applied, but the editor doesn't offer them yet.
+- Each card makes one request. That's fine at 24 widgets.

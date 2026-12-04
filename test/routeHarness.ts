@@ -52,6 +52,7 @@ function model(name: string) {
     createMany: op(name, 'createMany'),
     groupBy: op(name, 'groupBy'),
     aggregate: op(name, 'aggregate'),
+    upsert: op(name, 'upsert'),
   }
 }
 
@@ -75,6 +76,7 @@ export const prismaStub = {
   objectRecord: model('objectRecord'),
   skillRun: model('skillRun'),
   jobRunIssue: model('jobRunIssue'),
+  dashboard: model('dashboard'),
   // Raw SQL is recorded as { sql, values } so tests can assert bound params.
   $queryRaw: raw('$queryRaw', []),
   $executeRaw: raw('$executeRaw', 0),

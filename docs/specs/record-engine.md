@@ -132,6 +132,20 @@ become renderers of this.
   | Partner / DSA network | Prospect → Agreement → Trained → Active |
   | Operations / service desk | New → In progress → Waiting on merchant → Resolved |
 
+  **Merchant onboarding also ships the post-go-live view (2026-12-04): which merchant is live on which bank / PG.**
+  One merchant can be on several banks/PGs, and each pairing has its own state, so it is a record of its own:
+
+  | Object | Fields |
+  |---|---|
+  | Merchants | name, … (the onboarding board above) |
+  | Banks & PGs | name, type (bank / PG / aggregator) |
+  | Merchant accounts | Merchant (link), Bank/PG (link), Status (Applied → Under review → Live · Suspended · Rejected), MID / account ref, Live date, Owner |
+
+  Views: Merchant accounts as a table filtered or grouped by Bank/PG, and a board by Status. A merchant's page
+  lists its accounts; a Bank/PG's page lists its merchants (backlinks). Needs two small engine pieces:
+  "is" filters on link fields in the UI (the API already supports them) and backlink lists on the detail page.
+  A merchant × bank grid (matrix view) is a possible later view, not v1.
+
   The earlier non-fintech list (E-commerce Orders, Fashion Wholesale, Logistics, Recruiting) is dropped from v1;
   any of them is one JSON file later.
 - Applying a template copies its definition into the org; later template versions never change an org

@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { FieldOption } from '@/lib/records/fieldTypes'
-import { errorMessage, monthCells, newOptionKey, recordTitle, type FieldDTO, type ObjectTypeDTO, type RecordDTO } from '@/lib/records/client'
+import { errorMessage, findOption, formatDate, monthCells, newOptionKey, recordTitle, ticketKey, type FieldDTO, type ObjectTypeDTO, type PersonDTO, type RecordDTO } from '@/lib/records/client'
 
 const NONE = '__none__'
 
@@ -23,12 +23,17 @@ export function RecordsBoard({
   records,
   onMove,
   onEditStages,
+  people,
+  onAssign,
 }: {
   object: ObjectTypeDTO
   fields: FieldDTO[]
   field: FieldDTO
   records: RecordDTO[]
   onMove: (id: string, option: string | null) => void
+  people: PersonDTO[]
+  // Admin/operations only: hands the ticket to another member (its owner).
+  onAssign?: (id: string, ownerId: string) => void
   // Admins only: saves the field's new option list (the pipeline's stages).
   // reassign moves records off removed stages; undefined means none removed.
   onEditStages?: (options: FieldOption[], reassign?: string | null) => Promise<void>
@@ -92,28 +97,18 @@ export function RecordsBoard({
             </header>
             <ul className="flex min-h-[4rem] flex-col gap-2 px-2 pb-2">
               {items.map((r) => (
-                <li
+                <TicketCard
                   key={r.id}
-                  draggable
-                  onDragStart={(e) => e.dataTransfer.setData('text/plain', r.id)}
-                  className="space-y-2 rounded-md border bg-card p-3 text-sm shadow-sm"
-                >
-                  <Link href={`/records/${encodeURIComponent(object.key)}/${r.id}`} className="block font-medium hover:underline">
-                    {recordTitle(fields, r.values, r.id)}
-                  </Link>
-                  <Select value={columnOf(r)} onValueChange={(v) => v !== columnOf(r) && onMove(r.id, v === NONE ? null : v)}>
-                    <SelectTrigger className="h-7 text-xs" aria-label={`${field.label} of ${recordTitle(fields, r.values, r.id)}`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {columns.map((o) => (
-                        <SelectItem key={o.key} value={o.key}>
-                          {o.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </li>
+                  object={object}
+                  fields={fields}
+                  field={field}
+                  record={r}
+                  columns={columns}
+                  column={columnOf(r)}
+                  people={people}
+                  onMove={onMove}
+                  onAssign={onAssign}
+                />
               ))}
             </ul>
           </section>
@@ -360,5 +355,121 @@ export function RecordsCalendar({
         </div>
       </div>
     </div>
+  )
+}
+
+function initials(name: string): string {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?'
+}
+
+function Avatar({ person }: { person?: PersonDTO }) {
+  return (
+    <span
+      title={person ? `Assigned to ${person.name}` : 'Unassigned'}
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[10px] font-semibold text-foreground"
+    >
+      {person ? initials(person.name) : '–'}
+    </span>
+  )
+}
+
+// One Jira-style card: key, title, priority (the object's first select field),
+// due date (first date field, red when past) and the assignee (record owner).
+function TicketCard({
+  object,
+  fields,
+  field,
+  record: r,
+  columns,
+  column,
+  people,
+  onMove,
+  onAssign,
+}: {
+  object: ObjectTypeDTO
+  fields: FieldDTO[]
+  field: FieldDTO
+  record: RecordDTO
+  columns: { key: string; label: string }[]
+  column: string
+  people: PersonDTO[]
+  onMove: (id: string, option: string | null) => void
+  onAssign?: (id: string, ownerId: string) => void
+}) {
+  const title = recordTitle(fields, r.values, r.id)
+  const key = ticketKey(object.name, r.number)
+  const priorityField = fields.find((f) => f.type === 'select' && f.key !== field.key)
+  const priority = priorityField ? findOption(priorityField.config, String(r.values[priorityField.key] ?? '')) : undefined
+  const dueField = fields.find((f) => f.type === 'date')
+  const due = dueField ? r.values[dueField.key] : null
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+  const overdue = typeof due === 'string' && due < today && !findOption(field.config, column)?.isWon
+  const owner = people.find((p) => p.id === r.ownerId)
+
+  return (
+    <li
+      draggable
+      onDragStart={(e) => e.dataTransfer.setData('text/plain', r.id)}
+      className="space-y-2 rounded-md border bg-card p-3 text-sm shadow-sm transition-shadow hover:shadow-md"
+    >
+      <div className="flex items-start gap-2">
+        <Link href={`/records/${encodeURIComponent(object.key)}/${r.id}`} className="min-w-0 flex-1 font-medium leading-snug hover:underline">
+          {title}
+        </Link>
+        {!onAssign && <Avatar person={owner} />}
+      </div>
+      {(priority || typeof due === 'string') && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          {priority && (
+            <span className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5">
+              <span aria-hidden className="h-2 w-2 rounded-full bg-muted-foreground" style={priority.color ? { backgroundColor: priority.color } : undefined} />
+              {priority.label}
+            </span>
+          )}
+          {typeof due === 'string' && (
+            <span className={`rounded px-1.5 py-0.5 ${overdue ? 'bg-destructive/10 font-medium text-destructive' : 'text-muted-foreground'}`}>
+              {overdue ? 'Overdue · ' : 'Due '}
+              {formatDate(due)}
+            </span>
+          )}
+        </div>
+      )}
+      <div className="flex items-center gap-2">
+        {key && <span className="text-xs font-medium tabular-nums text-muted-foreground">{key}</span>}
+        <Select value={column} onValueChange={(v) => v !== column && onMove(r.id, v === NONE ? null : v)}>
+          <SelectTrigger className="ml-auto h-7 w-auto max-w-[8rem] text-xs" aria-label={`${field.label} of ${title}`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {columns.map((o) => (
+              <SelectItem key={o.key} value={o.key}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {onAssign && (
+          <Select value={r.ownerId ?? NONE} onValueChange={(v) => v !== NONE && v !== r.ownerId && onAssign(r.id, v)}>
+            <SelectTrigger className="h-7 w-auto gap-1 px-1.5" aria-label={`Assignee of ${title}: ${owner?.name ?? 'unassigned'}`}>
+              <Avatar person={owner} />
+            </SelectTrigger>
+            <SelectContent>
+              {r.ownerId === null && (
+                <SelectItem value={NONE} disabled>
+                  Unassigned
+                </SelectItem>
+              )}
+              {people
+                .filter((p) => p.isActive || p.id === r.ownerId)
+                .map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+        )}
+      </div>
+    </li>
   )
 }

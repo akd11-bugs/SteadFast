@@ -15,6 +15,18 @@ export function recordScope(user: SessionUser, objectType: { id: string; restric
   }
 }
 
+// Reserves `n` ticket numbers for an object and returns the first. The
+// increment is one atomic UPDATE, so concurrent creates never share a number
+// (a failed create just leaves a gap, as Jira does).
+export async function reserveNumbers(objectTypeId: string, n: number): Promise<number> {
+  const { recordCounter } = await prisma.objectType.update({
+    where: { id: objectTypeId },
+    data: { recordCounter: { increment: n } },
+    select: { recordCounter: true },
+  })
+  return recordCounter - n + 1
+}
+
 // Schema edits (objects, fields) are admin-only until teams land (build step 3).
 export function canEditSchema(user: SessionUser): boolean {
   return isAdmin(user)

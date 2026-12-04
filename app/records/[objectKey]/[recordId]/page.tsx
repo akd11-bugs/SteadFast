@@ -2,10 +2,11 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { prisma } from '@/lib/db'
-import { requireUser, type SessionUser } from '@/lib/session'
+import { isAdmin, isOperations, requireUser, type SessionUser } from '@/lib/session'
 import { engineEnabled, findObjectType, listFields, recordScope } from '@/lib/records/scope'
 import { readConfig, type Value } from '@/lib/records/fieldTypes'
-import { recordTitle, toFieldDTO } from '@/lib/records/client'
+import { recordTitle, ticketKey, toFieldDTO } from '@/lib/records/client'
+import { AssigneeControl } from '@/components/records/AssigneeControl'
 import { RecordDetail } from '@/components/records/RecordDetail'
 
 export const dynamic = 'force-dynamic'
@@ -36,11 +37,13 @@ export default async function RecordDetailPage({ params }: { params: Promise<{ o
         <Link href={listHref} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" /> {object.name}
         </Link>
-        <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight">{recordTitle(fields, values, record.id)}</h1>
+        {ticketKey(object.name, record.number) && <p className="mt-2 text-xs font-medium tabular-nums text-muted-foreground">{ticketKey(object.name, record.number)}</p>}
+        <h1 className="mt-1 break-words text-2xl font-semibold tracking-tight">{recordTitle(fields, values, record.id)}</h1>
         <p className="text-xs text-muted-foreground">
           Created {record.createdAt.toLocaleDateString('en-IN')} · Updated {record.updatedAt.toLocaleDateString('en-IN')}
         </p>
       </div>
+      <AssigneeControl recordId={record.id} ownerId={record.ownerId} people={people} canAssign={isAdmin(user) || isOperations(user)} />
       <RecordDetail recordId={record.id} listHref={listHref} fields={fields.map(toFieldDTO)} initialValues={values} people={people} />
       {backlinks.map((b) => (
         <section key={b.fieldId} className="space-y-2 rounded-md border p-4">

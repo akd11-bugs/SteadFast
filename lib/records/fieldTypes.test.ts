@@ -94,6 +94,18 @@ describe('queryRecords', () => {
     }
   })
 
+  it('filters by assignee: "me" binds the viewer, bad values are refused', async () => {
+    queryRaw.mockReset()
+    queryRaw.mockResolvedValue([])
+    await queryRecords({ id: 'u-9', visibleOrgIds: ['o'] } as SessionUser, obj, [], { filters: [{ field: '$assignee', op: 'eq', value: 'me' }] })
+    const sql = queryRaw.mock.calls[0][0] as { sql: string; values: unknown[] }
+    expect(sql.sql).toContain('"ownerId" =')
+    expect(sql.values).toContain('u-9')
+    expect(await queryRecords(user, obj, [], { filters: [{ field: '$assignee', op: 'eq', value: "x' OR 1=1" }] })).toEqual({
+      error: 'assignee filter needs a person',
+    })
+  })
+
   it('matches nothing when searching an object with no text fields', async () => {
     queryRaw.mockReset()
     queryRaw.mockResolvedValue([])

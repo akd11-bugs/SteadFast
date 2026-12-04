@@ -86,13 +86,13 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const set = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null))
   const cleared = Object.keys(patch).filter((k) => patch[k] === null)
   const rows = await prisma.$queryRaw<
-    { id: string; values: Prisma.JsonValue; ownerId: string | null; createdById: string; createdAt: Date; updatedAt: Date }[]
+    { id: string; values: Prisma.JsonValue; number: number | null; ownerId: string | null; createdById: string; createdAt: Date; updatedAt: Date }[]
   >(Prisma.sql`UPDATE "ObjectRecord"
     SET "values" = ("values" || ${JSON.stringify(set)}::jsonb) - ${cleared}::text[],
         "updatedAt" = NOW()${newOwner !== undefined ? Prisma.sql`, "ownerId" = ${newOwner}` : Prisma.empty}
     WHERE "id" = ${id} AND "orgId" = ${objectType.orgId} AND "objectTypeId" = ${objectType.id}
       ${'ownerId' in scope ? Prisma.sql`AND "ownerId" = ${scope.ownerId}` : Prisma.empty}
-    RETURNING "id", "values", "ownerId", "createdById", "createdAt", "updatedAt"`)
+    RETURNING "id", "values", "number", "ownerId", "createdById", "createdAt", "updatedAt"`)
   if (!rows[0]) return notFound()
   return NextResponse.json({ record: toRecord(rows[0]) })
 }

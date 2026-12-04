@@ -216,7 +216,9 @@ can point at any Postgres region); regulatory sign-off is theirs.
 2½. Records for existing orgs (2026-12-04): an admin switch in Settings to add the Records section (today only
    our script can); a link field that points at the org's leads; CSV import into a record type; one-click
    fintech templates usable by an org that already has leads (e.g. Merchant accounts).
-   **Done:** Settings switch (7578c99), Lead field type (a65cfef), CSV/XLSX import. **Not yet:** templates.
+   **Done:** Settings switch (7578c99), Lead field type (a65cfef), CSV/XLSX import (478dbf9), Jira-style task
+   board (ticket numbers, assignee on cards, Assignee/Me filter, one-click Tasks template). **Not yet:** Merchant
+   accounts template, swimlanes, comments on tickets.
 3. Teams + hand-off + onboarding pipeline. Hand-off starts from an existing **lead** (won → record in the
    onboarding pipeline, linked back to the lead).
 4. Fintech product features (section 6a): audit trail, `sensitive` field type.

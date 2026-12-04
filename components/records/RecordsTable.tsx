@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { FieldOption, FieldType, Value } from '@/lib/records/fieldTypes'
 import {
+  ASSIGNEE_FILTER,
   api,
   errorMessage,
   findOption,
@@ -83,12 +84,15 @@ export function RecordsTable({
   fields,
   people,
   admin = false,
+  canAssign = false,
 }: {
   object: ObjectTypeDTO
   fields: FieldDTO[]
   people: PersonDTO[]
   // Org admin: may share views and edit pipeline stages (the API re-checks).
   admin?: boolean
+  // Admin or operations: may reassign records (the API re-checks).
+  canAssign?: boolean
 }) {
   const router = useRouter()
   const [q, setQ] = useState('')
@@ -171,7 +175,7 @@ export function RecordsTable({
     setQ(typeof v.q === 'string' ? v.q : '')
     setSort(v.sort === 'updatedAt' || v.sort === 'createdAt' || keys.has(v.sort) ? v.sort : 'updatedAt')
     setDir(v.dir === 'asc' ? 'asc' : 'desc')
-    setFilters(Array.isArray(v.filters) ? v.filters.filter((f) => keys.has(f.field)) : [])
+    setFilters(Array.isArray(v.filters) ? v.filters.filter((f) => keys.has(f.field) || f.field === ASSIGNEE_FILTER) : [])
     if (v.boardKey && statusFields.some((f) => f.key === v.boardKey)) setBoardKey(v.boardKey)
     if (v.dateKey && dateFields.some((f) => f.key === v.dateKey)) setDateKey(v.dateKey)
     setPage(1)
@@ -200,6 +204,16 @@ export function RecordsTable({
     setData((d) => d && { ...d, records: d.records.map((r) => (r.id === id ? { ...r, values: { ...r.values, [boardField.key]: option } } : r)) })
     try {
       await api(`/api/records/${id}`, { method: 'PATCH', body: { values: { [boardField.key]: option } } })
+    } catch (e) {
+      setError(errorMessage(e))
+      setReload((n) => n + 1)
+    }
+  }
+
+  async function assign(id: string, ownerId: string) {
+    setData((d) => d && { ...d, records: d.records.map((r) => (r.id === id ? { ...r, ownerId } : r)) })
+    try {
+      await api(`/api/records/${id}`, { method: 'PATCH', body: { ownerId } })
     } catch (e) {
       setError(errorMessage(e))
       setReload((n) => n + 1)
@@ -292,7 +306,7 @@ export function RecordsTable({
       </div>
 
       <FilterBar
-        fields={fields}
+        fields={[...fields, ASSIGNEE_FIELD]}
         people={people}
         filters={filters}
         onChange={(f) => {
@@ -326,6 +340,8 @@ export function RecordsTable({
           records={data?.records ?? []}
           onMove={move}
           onEditStages={admin ? editStages : undefined}
+          people={people}
+          onAssign={canAssign ? assign : undefined}
         />
       ) : view === 'calendar' && dateField ? (
         <RecordsCalendar
@@ -440,6 +456,9 @@ export function RecordsTable({
   )
 }
 
+// The record owner, offered in the filter bar as "Assignee" (see query.ts).
+const ASSIGNEE_FIELD: FieldDTO = { id: ASSIGNEE_FILTER, key: ASSIGNEE_FILTER, label: 'Assignee', type: 'person', config: {}, required: false, position: 9999 }
+
 function FilterBar({
   fields,
   people,
@@ -486,7 +505,7 @@ function FilterBar({
     if (!fd) return f.field
     let v = f.value === undefined ? '' : String(f.value)
     if (fd.type === 'checkbox') v = f.value ? 'Yes' : 'No'
-    else if (fd.type === 'person') v = people.find((p) => p.id === f.value)?.name ?? v
+    else if (fd.type === 'person') v = f.value === 'me' ? 'me' : (people.find((p) => p.id === f.value)?.name ?? v)
     else if (fd.type === 'date' && v) v = formatDate(v)
     else if (fd.type === 'link' && v) v = linkTitle(v)
     else if (fd.type === 'lead' && v) v = leadTitle(v)
@@ -502,7 +521,7 @@ function FilterBar({
           { key: 'false', label: 'No' },
         ]
       : field.type === 'person'
-        ? people.map((p) => ({ key: p.id, label: p.name }))
+        ? [...(field.key === ASSIGNEE_FILTER ? [{ key: 'me', label: 'Me' }] : []), ...people.map((p) => ({ key: p.id, label: p.name }))]
         : field.config.options ?? null
 
   return (

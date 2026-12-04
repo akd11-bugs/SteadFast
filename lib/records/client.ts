@@ -24,6 +24,7 @@ export interface FieldDTO {
 export interface RecordDTO {
   id: string
   values: { [key: string]: Value }
+  number?: number | null
   ownerId: string | null
   createdById: string
   createdAt: string
@@ -122,7 +123,20 @@ export function toValue(type: FieldType, d: Draft): Value {
   return s
 }
 
+// Built-in filter on the record's owner (= assignee). Field keys are [a-z0-9_],
+// so this can't collide. Value "me" means the person viewing (lib/records/query.ts).
+export const ASSIGNEE_FILTER = '$assignee'
+
 // ---- display -----------------------------------------------------------
+// Jira-style ticket key from the object's name: "Tasks" -> TASK-12,
+// "Merchant accounts" -> MA-12. Display only; the number is what's stored.
+export function ticketKey(objectName: string, n: number | null | undefined): string | null {
+  if (!n) return null
+  const words = objectName.toUpperCase().match(/[A-Z0-9]+/g) ?? []
+  const prefix = words.length > 1 ? words.map((w) => w[0]).join('').slice(0, 4) : (words[0] ?? 'REC').slice(0, 4)
+  return `${prefix}-${n}`
+}
+
 export function findOption(config: FieldConfig, key: string): FieldOption | undefined {
   return config.options?.find((o) => o.key === key)
 }

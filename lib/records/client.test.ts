@@ -52,3 +52,12 @@ describe('monthCells', () => {
     expect(d.length % 7).toBe(0)
   })
 })
+
+describe('ticketKey', () => {
+  it('builds a Jira-style key from the object name', async () => {
+    const { ticketKey } = await import('./client')
+    expect(ticketKey('Tasks', 12)).toBe('TASK-12')
+    expect(ticketKey('Merchant accounts', 3)).toBe('MA-3')
+    expect(ticketKey('Tasks', null)).toBeNull()
+  })
+})

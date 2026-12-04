@@ -1,12 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import { ChevronDown, ChevronRight, Loader2, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, KanbanSquare, Loader2, Plus, Trash2 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { api, errorMessage, type FieldDTO, type ObjectTypeDTO } from '@/lib/records/client'
+import { api, errorMessage, toFieldDTO, type FieldDTO, type ObjectTypeDTO } from '@/lib/records/client'
 import { FieldsEditor } from './FieldsEditor'
 
 interface ObjectWithFields extends ObjectTypeDTO {
@@ -29,6 +29,24 @@ export function ObjectsEditor({ initialObjects }: { initialObjects: ObjectWithFi
       setObjects((prev) => [...prev, { ...object, fields: [] }])
       setOpen(object.id)
       setName('')
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function createTaskBoard() {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const { object, fields } = await api<{ object: ObjectTypeDTO; fields: Parameters<typeof toFieldDTO>[0][] }>('/api/objects', {
+        method: 'POST',
+        body: { template: 'tasks' },
+      })
+      setObjects((prev) => [...prev, { ...object, fields: fields.map(toFieldDTO) }])
+      setOpen(object.id)
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -134,6 +152,14 @@ export function ObjectsEditor({ initialObjects }: { initialObjects: ObjectWithFi
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
             Create object
           </Button>
+          <Button variant="outline" onClick={createTaskBoard} disabled={busy}>
+            <KanbanSquare className="h-4 w-4" />
+            Create task board
+          </Button>
+          <p className="w-full text-xs text-muted-foreground">
+            Task board: Tasks with To do → In progress → In review → Done, priority, due date and a lead. Assign each task to a
+            member; members see only tasks assigned to them.
+          </p>
         </CardContent>
       </Card>
     </div>

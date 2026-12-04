@@ -356,6 +356,7 @@ describe('POST /api/objects/[id]/import', () => {
 
   it("creates good rows in the object's org, owned by the importer, and skips bad ones", async () => {
     db.objectField.push({ ...LEAD_A })
+    results.set('objectType.update', { recordCounter: 7 })
     const rows = [{ title_x1y2: 'ok' }, 'junk', { title_x1y2: 'x', lead_k: 'Nobody' }]
     const res = await importRoute.POST(jsonReq({ rows }), params('obj-a'))
     expect(res.status).toBe(200)
@@ -364,11 +365,37 @@ describe('POST /api/objects/[id]/import', () => {
     // Lead names are looked up only among leads this rep can see.
     expect(calls.find((c) => c.model === 'lead' && c.op === 'findMany')!.args.where).toEqual({ orgId: { in: ['org-a'] }, ownerId: 'u-sales' })
     const data = calls.find((c) => c.op === 'createMany')!.args.data as { orgId: string; ownerId: string; values: unknown }[]
-    expect(data).toEqual([{ orgId: 'org-a', objectTypeId: 'obj-a', values: { title_x1y2: 'ok' }, ownerId: 'u-sales', createdById: 'u-sales' }])
+    expect(data).toEqual([{ number: 7, orgId: 'org-a', objectTypeId: 'obj-a', values: { title_x1y2: 'ok' }, ownerId: 'u-sales', createdById: 'u-sales' }])
+    // One atomic increment reserves the batch's numbers.
+    expect(calls.find((c) => c.model === 'objectType' && c.op === 'update')!.args).toEqual({
+      where: { id: 'obj-a' }, data: { recordCounter: { increment: 1 } }, select: { recordCounter: true },
+    })
   })
 
   it('caps the row count', async () => {
     const rows = Array.from({ length: 2001 }, () => ({ title_x1y2: 'x' }))
     expect((await importRoute.POST(jsonReq({ rows }), params('obj-a'))).status).toBe(400)
+  })
+})
+
+describe('task board template', () => {
+  it('is admin only', async () => {
+    const res = await objectsRoute.POST(jsonReq({ template: 'tasks' }))
+    expect(res.status).toBe(403)
+    expect(calls.some((c) => c.op === 'create')).toBe(false)
+  })
+
+  it("creates Tasks with its fields in the admin's own org; unknown templates are refused", async () => {
+    session.user = asUser(ADMIN)
+    results.set('objectType.create', { id: 'obj-new', fields: [] })
+    expect((await objectsRoute.POST(jsonReq({ template: 'toString' }))).status).toBe(400)
+    await objectsRoute.POST(jsonReq({ template: 'tasks', orgId: 'org-b' }))
+    const data = calls.find((c) => c.model === 'objectType' && c.op === 'create')!.args.data as {
+      orgId: string; name: string; restrictToOwner: boolean; fields: { create: { orgId: string; label: string }[] }
+    }
+    expect(data.orgId).toBe('org-a')
+    expect(data.restrictToOwner).toBe(true)
+    expect(data.fields.create.map((f) => f.label)).toEqual(['Title', 'Status', 'Priority', 'Due date', 'Lead', 'Description'])
+    expect(data.fields.create.every((f) => f.orgId === 'org-a')).toBe(true)
   })
 })

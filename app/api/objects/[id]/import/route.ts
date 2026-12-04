@@ -4,7 +4,7 @@ import { prisma } from '@/lib/db'
 import { readJsonBody } from '@/lib/http'
 import { leadScope } from '@/lib/session'
 import { validateValues, type Value } from '@/lib/records/fieldTypes'
-import { findObjectType, listFields } from '@/lib/records/scope'
+import { findObjectType, listFields, reserveNumbers } from '@/lib/records/scope'
 import { convertRow, IMPORT_MAX_ROWS, type ImportLookups } from '@/lib/records/import'
 import { badRequest, engineUser, notFound } from '@/lib/records/api'
 
@@ -67,9 +67,11 @@ export async function POST(req: Request, { params }: Ctx) {
     good.push(Object.fromEntries(Object.entries(checked.values).filter(([, v]) => v !== null)))
   })
 
+  const first = good.length ? await reserveNumbers(object.id, good.length) : 0
   const { count } = good.length
     ? await prisma.objectRecord.createMany({
-        data: good.map((values) => ({
+        data: good.map((values, i) => ({
+          number: first + i,
           orgId: object.orgId,
           objectTypeId: object.id,
           values: values as Prisma.InputJsonObject,

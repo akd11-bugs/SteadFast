@@ -251,3 +251,43 @@ request.
   de-duplication by MID. Accepted for now.
 - Lead lookup loads every lead the importer can see (`shortcut:`); fine to tens of thousands.
 - Dates must be ISO or day-first (DD/MM/YYYY); US month-first dates are read as day-first.
+
+## Step 2½d: Jira-style task board (tickets, assignee, one-click Tasks)
+
+**What it does.** Settings → Objects → "Create task board" adds a **Tasks** record type: Title, Status
+(To do → In progress → In review → Done), Priority (Highest…Low), Due date, Lead, Description, with "members see
+only their own" on. Every record gets a ticket number, shown as a key from the type's name (TASK-12, MA-3). Board
+cards show key, title, priority, due date (red "Overdue" when past and not Done) and the assignee's initials.
+Admins and operations assign a ticket from the card or the ticket page; reps see the tickets assigned to them.
+The filter bar has **Assignee** (a person, or "Me"), so one shared "My tasks" view works for everyone.
+
+**Why X instead of Y.**
+- Assignee = the record's owner, not a Person field: owner already drives visibility (`recordScope`) and who may
+  change it (`isPrivileged` in the records PATCH), so "admin assigns → rep sees it" needs no new rule.
+- Number stored per record, prefix computed from the name: renaming the type renames the keys without a
+  migration; the number never changes.
+- Numbers reserved with one atomic `UPDATE … recordCounter + n` (`reserveNumbers`, `lib/records/scope.ts`): no
+  race between concurrent creates; a failed create leaves a gap (as Jira does). A unique index
+  `(objectTypeId, number)` backs it.
+- Template in code (`lib/records/templates.ts`) created with one nested write: fields can't be half-created.
+  Each template field's config is checked by `validateConfig` in a test.
+
+**Malicious actors.**
+- Rep reassigning tickets: records PATCH refuses `ownerId` from non-admin/operations (403, existing test). The UI
+  only shows the picker to them, but the API is the guard.
+- Assigning to another org's user: PATCH counts the user with `orgId: user.orgId, isActive` → 400.
+- Assignee filter injection: value must be "me" or match `^[A-Za-z0-9_-]{1,64}$` and is a bound parameter;
+  "me" binds the session user. Tested (`lib/records/fieldTypes.test.ts`).
+- Template ids: only own keys of `TEMPLATES` (`Object.hasOwn`), so `__proto__`/`toString` → 400. Admin only;
+  org from the session, a body `orgId` is ignored. Tested (`test/recordEngine.test.ts`).
+
+**Data structures.** Migration `20261204020000_record_numbers` (additive): `ObjectType.recordCounter INT
+DEFAULT 0`, `ObjectRecord.number INT NULL`, unique index `(objectTypeId, number)`. It numbers existing records
+in creation order and sets each counter to its max.
+
+**Where it fails.**
+- Board still loads up to 100 records (`VIEW_LIMIT` shortcut); a team with more open tickets needs filters.
+- Card priority is "the type's first select field" and due date "its first date field": a type with several
+  picks the first. Fine for the template.
+- No comments/history on a ticket, no swimlanes, no manual card order yet (spec step 6 and later).
+- Unassigned tickets can be assigned but not un-assigned (owner can't be set back to empty). Accepted.

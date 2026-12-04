@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db'
 import { readJsonBody } from '@/lib/http'
 import { validateValues } from '@/lib/records/fieldTypes'
-import { checkReferences, findObjectType, listFields } from '@/lib/records/scope'
+import { checkReferences, findObjectType, listFields, reserveNumbers } from '@/lib/records/scope'
 import { queryRecords, type Filter } from '@/lib/records/query'
 import { badRequest, engineUser, forbidden, isPrivileged, notFound, toRecord } from '@/lib/records/api'
 
@@ -70,8 +70,10 @@ export async function POST(req: Request, { params }: Ctx) {
 
   // null means "empty" — don't store it on create.
   const values = Object.fromEntries(Object.entries(checked.values).filter(([, v]) => v !== null))
+  const number = await reserveNumbers(object.id, 1)
   const record = await prisma.objectRecord.create({
     data: {
+      number,
       orgId: object.orgId,
       objectTypeId: object.id,
       values: values as Prisma.InputJsonObject,

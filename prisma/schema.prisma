@@ -688,6 +688,8 @@ model ObjectType {
   // "Members see only records they own": the engine's version of today's
   // sales-owner rule (leadScope). Admin and operations always see all.
   restrictToOwner Boolean        @default(false)
+  // Last ticket number handed out (OPS-12); bumped atomically on each create.
+  recordCounter   Int            @default(0)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
   fields          ObjectField[]
@@ -721,11 +723,13 @@ model ObjectRecord {
   objectTypeId String
   objectType   ObjectType @relation(fields: [objectTypeId], references: [id], onDelete: Cascade)
   values       Json       @default("{}")
+  number       Int? // per-object ticket number, shown as e.g. TASK-12
   ownerId      String?
   createdById  String
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
+  @@unique([objectTypeId, number])
   @@index([orgId, objectTypeId, updatedAt])
   @@index([values(ops: JsonbPathOps)], type: Gin)
 }

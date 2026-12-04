@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db'
 import type { SessionUser } from '@/lib/session'
 import { recordScope } from './scope'
 import { readConfig, type FieldDef } from './fieldTypes'
+import { ASSIGNEE_FILTER } from './client'
 
 // One query layer for every view (table now; kanban/calendar in step 2).
 // Filter and sort keys must be field keys of this object — checked against
@@ -30,6 +31,7 @@ const UNSORTABLE = new Set(['multi_select', 'person', 'link', 'lead'])
 const TEXTUAL = new Set(['text', 'long_text', 'email', 'phone', 'url'])
 export const MAX_PAGE_SIZE = 100
 const MAX_FILTERS = 20
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/
 
 function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`)
@@ -90,6 +92,14 @@ function buildWhere(
   const filters = input.filters ?? []
   if (filters.length > MAX_FILTERS) return { error: `at most ${MAX_FILTERS} filters` }
   for (const f of filters) {
+    if (f.field === ASSIGNEE_FILTER) {
+      if (f.op === 'empty') conds.push(Prisma.sql`"ownerId" IS NULL`)
+      else if (f.op === 'not_empty') conds.push(Prisma.sql`"ownerId" IS NOT NULL`)
+      else if (f.op === 'eq' && typeof f.value === 'string' && (f.value === 'me' || ID_RE.test(f.value))) {
+        conds.push(Prisma.sql`"ownerId" = ${f.value === 'me' ? user.id : f.value}`)
+      } else return { error: 'assignee filter needs a person' }
+      continue
+    }
     const field = byKey.get(f.field)
     if (!field) return { error: `unknown field "${f.field}"` }
     const sql = filterSql(field, f)
@@ -146,8 +156,8 @@ export async function queryRecords(
 
   const [rows, count] = await Promise.all([
     prisma.$queryRaw<
-      { id: string; values: Prisma.JsonValue; ownerId: string | null; createdById: string; createdAt: Date; updatedAt: Date }[]
-    >(Prisma.sql`SELECT "id", "values", "ownerId", "createdById", "createdAt", "updatedAt"
+      { id: string; values: Prisma.JsonValue; number: number | null; ownerId: string | null; createdById: string; createdAt: Date; updatedAt: Date }[]
+    >(Prisma.sql`SELECT "id", "values", "number", "ownerId", "createdById", "createdAt", "updatedAt"
       FROM "ObjectRecord" WHERE ${where} ORDER BY ${order}
       LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`),
     prisma.$queryRaw<{ n: bigint }[]>(Prisma.sql`SELECT COUNT(*)::bigint AS n FROM "ObjectRecord" WHERE ${where}`),

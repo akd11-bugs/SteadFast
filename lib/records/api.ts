@@ -26,12 +26,13 @@ export const randomSuffix = () => crypto.randomBytes(4).toString('hex').slice(0,
 export function toRecord(r: {
   id: string
   values: unknown
+  number?: number | null
   ownerId: string | null
   createdById: string
   createdAt: Date
   updatedAt: Date
 }) {
-  return { id: r.id, values: r.values, ownerId: r.ownerId, createdById: r.createdById, createdAt: r.createdAt, updatedAt: r.updatedAt }
+  return { id: r.id, values: r.values, number: r.number ?? null, ownerId: r.ownerId, createdById: r.createdById, createdAt: r.createdAt, updatedAt: r.updatedAt }
 }
 
 export function fieldOut(f: { id: string; key: string; label: string; type: string; config: unknown; required: boolean; position: number }) {

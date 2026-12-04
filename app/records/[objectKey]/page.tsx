@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { prisma } from '@/lib/db'
-import { requireUser } from '@/lib/session'
+import { isAdmin, requireUser } from '@/lib/session'
 import { engineEnabled, findObjectType, listFields } from '@/lib/records/scope'
 import { toFieldDTO } from '@/lib/records/client'
 import { RecordsTable } from '@/components/records/RecordsTable'
@@ -34,6 +34,7 @@ export default async function ObjectRecordsPage({ params }: { params: Promise<{ 
         object={{ id: object.id, key: object.key, name: object.name, icon: object.icon, position: object.position, restrictToOwner: object.restrictToOwner }}
         fields={fields.map(toFieldDTO)}
         people={people}
+        admin={isAdmin(user)}
       />
     </div>
   )

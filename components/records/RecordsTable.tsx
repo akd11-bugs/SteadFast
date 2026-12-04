@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import type { FieldType, Value } from '@/lib/records/fieldTypes'
+import type { FieldOption, FieldType, Value } from '@/lib/records/fieldTypes'
 import {
   api,
   errorMessage,
@@ -24,13 +24,24 @@ import {
   type PersonDTO,
   type RecordDTO,
 } from '@/lib/records/client'
-import { CellValue, FieldInput, useRecordTitles } from './fields'
+import { CellValue, FieldInput, LinkPicker, useRecordTitles } from './fields'
 import { RecordsBoard, RecordsCalendar } from './RecordViews'
+import { SavedViewsMenu } from '@/components/leads/SavedViewsMenu'
 
 const PAGE_SIZE = 50
 // shortcut: board and calendar load at most 100 records (the API's page cap); add per-column paging if an object outgrows it.
 const VIEW_LIMIT = 100
 type View = 'table' | 'board' | 'calendar'
+// What a saved view stores. Applied defensively: fields may have been deleted since.
+interface ViewState {
+  view: View
+  q: string
+  sort: string
+  dir: 'asc' | 'desc'
+  filters: Filter[]
+  boardKey?: string
+  dateKey?: string
+}
 
 type Op = 'eq' | 'contains' | 'gt' | 'lt' | 'empty' | 'not_empty'
 interface Filter {
@@ -53,7 +64,7 @@ function opsFor(type: FieldType): Op[] {
     case 'multi_select':
       return ['contains', 'empty', 'not_empty']
     case 'link':
-      return ['empty', 'not_empty']
+      return ['eq', 'empty', 'not_empty']
     default:
       return ['contains', 'eq', 'empty', 'not_empty']
   }
@@ -65,7 +76,18 @@ function opLabel(op: Op, type: FieldType): string {
   return { eq: 'is', contains: 'contains', gt: '>', lt: '<', empty: 'is empty', not_empty: 'is not empty' }[op]
 }
 
-export function RecordsTable({ object, fields, people }: { object: ObjectTypeDTO; fields: FieldDTO[]; people: PersonDTO[] }) {
+export function RecordsTable({
+  object,
+  fields,
+  people,
+  admin = false,
+}: {
+  object: ObjectTypeDTO
+  fields: FieldDTO[]
+  people: PersonDTO[]
+  // Org admin: may share views and edit pipeline stages (the API re-checks).
+  admin?: boolean
+}) {
   const router = useRouter()
   const [q, setQ] = useState('')
   const [query, setQuery] = useState('')
@@ -138,6 +160,37 @@ export function RecordsTable({ object, fields, people }: { object: ObjectTypeDTO
     (data?.records ?? []).flatMap((r) => linkFields.flatMap((f) => (Array.isArray(r.values[f.key]) ? (r.values[f.key] as string[]) : []))),
   )
 
+  const state: ViewState = { view, q, sort, dir, filters, boardKey, dateKey }
+  function applyView(v: ViewState) {
+    const keys = new Set(fields.map((f) => f.key))
+    const okView = (v.view === 'board' && statusFields.length) || (v.view === 'calendar' && dateFields.length) ? v.view : 'table'
+    setView(okView)
+    setQ(typeof v.q === 'string' ? v.q : '')
+    setSort(v.sort === 'updatedAt' || v.sort === 'createdAt' || keys.has(v.sort) ? v.sort : 'updatedAt')
+    setDir(v.dir === 'asc' ? 'asc' : 'desc')
+    setFilters(Array.isArray(v.filters) ? v.filters.filter((f) => keys.has(f.field)) : [])
+    if (v.boardKey && statusFields.some((f) => f.key === v.boardKey)) setBoardKey(v.boardKey)
+    if (v.dateKey && dateFields.some((f) => f.key === v.dateKey)) setDateKey(v.dateKey)
+    setPage(1)
+  }
+
+  // Saves a new stage list; the page reloads its fields from the server.
+  async function editStages(options: FieldOption[], reassign?: string | null) {
+    if (!boardField) return
+    try {
+      await api(`/api/fields/${boardField.id}`, {
+        method: 'PATCH',
+        body: { config: { ...boardField.config, options }, ...(reassign !== undefined ? { reassign } : {}) },
+      })
+    } catch (e) {
+      setError(errorMessage(e))
+      throw e // the stage dialog shows it too
+    }
+    setError(null)
+    router.refresh()
+    setReload((n) => n + 1)
+  }
+
   // Optimistic move; the server validates the value, and a failure reloads.
   async function move(id: string, option: string | null) {
     if (!boardField) return
@@ -200,6 +253,7 @@ export function RecordsTable({ object, fields, people }: { object: ObjectTypeDTO
             )
           })}
         </div>
+        <SavedViewsMenu<ViewState> viewType={`record:${object.id}`} filters={state} onApply={applyView} canShare={admin} />
         {view === 'board' && statusFields.length > 1 && (
           <Select value={boardKey} onValueChange={setBoardKey}>
             <SelectTrigger className="h-8 w-auto min-w-[9rem]" aria-label="Group by">
@@ -258,7 +312,14 @@ export function RecordsTable({ object, fields, people }: { object: ObjectTypeDTO
       {fields.length === 0 ? (
         <p className="text-sm text-muted-foreground">This object has no fields yet. An admin can add them in Settings → Objects.</p>
       ) : view === 'board' && boardField ? (
-        <RecordsBoard object={object} fields={fields} field={boardField} records={data?.records ?? []} onMove={move} />
+        <RecordsBoard
+          object={object}
+          fields={fields}
+          field={boardField}
+          records={data?.records ?? []}
+          onMove={move}
+          onEditStages={admin ? editStages : undefined}
+        />
       ) : view === 'calendar' && dateField ? (
         <RecordsCalendar
           object={object}
@@ -382,6 +443,10 @@ function FilterBar({
   const field = fields.find((f) => f.key === fieldKey)
   const ops = field ? opsFor(field.type) : []
   const needsValue = op !== 'empty' && op !== 'not_empty'
+  // Link filters hold a record id; show its title (LinkPicker primes the cache).
+  const linkTitle = useRecordTitles(
+    filters.filter((f) => fields.find((x) => x.key === f.field)?.type === 'link' && typeof f.value === 'string').map((f) => String(f.value)),
+  )
 
   function pickField(key: string) {
     const f = fields.find((x) => x.key === key)
@@ -406,6 +471,7 @@ function FilterBar({
     if (fd.type === 'checkbox') v = f.value ? 'Yes' : 'No'
     else if (fd.type === 'person') v = people.find((p) => p.id === f.value)?.name ?? v
     else if (fd.type === 'date' && v) v = formatDate(v)
+    else if (fd.type === 'link' && v) v = linkTitle(v)
     else v = findOption(fd.config, v)?.label ?? v
     return `${fd.label} ${opLabel(f.op, fd.type)}${v ? ` ${v}` : ''}`
   }
@@ -451,7 +517,11 @@ function FilterBar({
               </SelectContent>
             </Select>
             {needsValue &&
-              (valueChoices ? (
+              (field.type === 'link' ? (
+                <div className="w-64">
+                  <LinkPicker id="filter-link" field={field} ids={value ? [value] : []} onChange={(ids) => setValue(Array.isArray(ids) ? (ids.at(-1) ?? '') : '')} />
+                </div>
+              ) : valueChoices ? (
                 <Select value={value} onValueChange={setValue}>
                   <SelectTrigger className="h-8 w-auto min-w-[8rem]" aria-label="Filter value">
                     <SelectValue placeholder="Value" />

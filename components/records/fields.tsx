@@ -254,7 +254,7 @@ export function FieldInput({
   }
 }
 
-function LinkPicker({ id, field, ids, onChange }: { id: string; field: FieldDTO; ids: string[]; onChange: (d: Draft) => void }) {
+export function LinkPicker({ id, field, ids, onChange }: { id: string; field: FieldDTO; ids: string[]; onChange: (d: Draft) => void }) {
   const target = field.config.targetObjectTypeId ?? ''
   const title = useRecordTitles(ids)
   const [q, setQ] = useState('')

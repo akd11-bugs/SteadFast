@@ -89,3 +89,36 @@ Residual (honest):
 **Malicious actors.** Nothing new. A crafted drop or menu value is just a PATCH, which `validateValues` and `recordScope` already guard (section 3).
 
 **Where it fails.** `shortcut:` Board and Calendar load at most 100 records, the API's page cap (`VIEW_LIMIT`, `RecordsTable.tsx`). Above that the page says "Showing 100 of N" and asks for a filter. Column counts are counts of the loaded records only. The two calendar range filters count toward the 20-filter limit. Today is worked out in India time.
+
+## Step 2b: saved views, stage editing, sidebar, link filters, linked records
+
+**What it does.**
+- **Saved views** (`app/api/views/route.ts`, `SavedViewsMenu`): every record list can save its tab, search, sort, filters and grouping field. Views are private by default. An admin can tick "Share with everyone" to show a view to the whole org.
+- **Stage editing on the board** (`StageDialog`, `components/records/RecordViews.tsx`): admins can add, rename, recolour and reorder stages from the column menu. Deleting a stage asks where its records go.
+- **Sidebar:** each record type now appears as its own item.
+- **Link filters:** a link field can be filtered with "is" plus a record picker, for example accounts whose Bank is HDFC.
+- **Linked records:** a record's page lists the records of other types that link to it, for example a bank's merchant accounts.
+
+| Decision | Rejected | Why |
+|---|---|---|
+| Record views reuse `SavedView`, with `viewType = "record:<ObjectType.id>"` and a new `shared` column | A separate view table | Same create, list and delete rules. One additive column (`prisma/migrations/20261204000000_saved_view_shared`). |
+| Deleting a stage is the existing field `PATCH` plus `reassign`. The records move and the option list changes in one `$transaction` | Making the admin move records by hand first | That was the old 409, which still applies when `reassign` is absent. |
+| Linked records are found by querying `values -> key @> [id]` per link field that targets this object (`linkedFrom`, the record detail page) | A `RecordLink` table | The GIN index already covers containment. The table stays the upgrade path from step 1. |
+| The sidebar fetches `/api/objects` once per mount | Putting objects in the session | No extra query on every request. A renamed object shows after the next reload. |
+
+**Malicious actors.**
+
+| Actor | Tries | What stops them |
+|---|---|---|
+| Member | Shares a view with the whole org | `shared: true` returns 403 unless the user is admin (`POST /api/views`). Tested. |
+| Member of org B | Files a view under org A's object, or lists its views | `resolveViewType` requires the object id to be in the caller's org. Listing is scoped to `orgId`, and to the caller's own views plus shared ones. Tested. |
+| Member | Deletes someone else's view | `DELETE` requires `orgId` and either `userId = me` or, for admins only, `shared = true`. Tested. |
+| Member | Stores a huge view | Capped at 10,000 characters of JSON and a 60-character name. |
+| Sales rep | Edits stages | The fields API checks `canEditSchema` (admin), and the UI shows stage menus only to admins. |
+| Admin | Moves records to a stage being deleted, or to a made-up one | `reassign` must be one of the remaining options, or null on a non-required field. Tested. |
+| Rep on a "see only own" object | Sees others' records through the linked-records list | Each linking object's own `recordScope` applies (`linkedFrom`). |
+
+**Where it fails.**
+- `shortcut:` The linked-records list shows the newest 50 per link field (`BACKLINK_LIMIT`).
+- A saved view whose fields were deleted later opens with those filters dropped (`applyView`).
+- `reassign` and record edits are not serialised. If a record is saved with the deleted stage in the instant the delete commits, it keeps that value, exactly as with the old 409 path. The board shows such a record under "No …", where it can be moved again.

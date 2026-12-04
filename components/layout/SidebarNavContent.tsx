@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
   LayoutDashboard,
@@ -14,6 +15,7 @@ import {
   CalendarDays,
   PenTool,
   Database,
+  Table2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { SessionUser } from '@/lib/session'
@@ -35,6 +37,19 @@ export function SidebarNavContent({
   const operations = user.role === 'operations'
   const admin = user.role === 'admin'
   const item = { collapsed, touch, onNavigate }
+  const engine = !!user.recordEngineEnabled
+  // The org's own record types, listed like built-in pages. Fetched once per
+  // mount (the sidebar persists across navigations); a rename shows after reload.
+  const [objects, setObjects] = useState<{ key: string; name: string }[]>([])
+  useEffect(() => {
+    if (!engine) return
+    const ctrl = new AbortController()
+    fetch('/api/objects', { signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : { objects: [] }))
+      .then((d: { objects?: { key: string; name: string }[] }) => setObjects(d.objects ?? []))
+      .catch(() => {}) // nav still works without the list
+    return () => ctrl.abort()
+  }, [engine])
 
   return (
     <>
@@ -92,6 +107,11 @@ export function SidebarNavContent({
           <NavItem href="/records" icon={<Database className="h-4 w-4" />} {...item}>
             Records
           </NavItem>
+          {objects.map((o) => (
+            <NavItem key={o.key} href={`/records/${encodeURIComponent(o.key)}`} icon={<Table2 className="h-4 w-4" />} {...item}>
+              {o.name}
+            </NavItem>
+          ))}
         </NavSection>
       )}
       <NavSection title="System" collapsed={collapsed}>

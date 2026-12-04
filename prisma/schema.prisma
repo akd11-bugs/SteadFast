@@ -435,11 +435,14 @@ model SavedView {
   orgId       String
   userId      String   // plain string, same convention as Task.ownerId — no hard FK to User
   name        String
-  // "leads" | "companies" — one model serves both table types rather than a
+  // "leads" | "companies" | "record:<ObjectType.id>" — one model serves every table type rather than a
   // parallel CompanySavedView; the stored shape differs (see filtersJson)
   // but the CRUD/ownership semantics are identical.
   viewType    String   @default("leads")
   filtersJson String   // JSON.stringify of the table's filter/sort/column state — shape depends on viewType
+  // Visible to everyone in the org (record views only for now). Only admins
+  // create or delete shared views (record-engine spec, invariant 4).
+  shared      Boolean  @default(false)
   createdAt   DateTime @default(now())
 
   @@index([orgId, userId])

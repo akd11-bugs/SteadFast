@@ -2,9 +2,9 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { prisma } from '@/lib/db'
-import { requireUser } from '@/lib/session'
+import { requireUser, type SessionUser } from '@/lib/session'
 import { engineEnabled, findObjectType, listFields, recordScope } from '@/lib/records/scope'
-import type { Value } from '@/lib/records/fieldTypes'
+import { readConfig, type Value } from '@/lib/records/fieldTypes'
 import { recordTitle, toFieldDTO } from '@/lib/records/client'
 import { RecordDetail } from '@/components/records/RecordDetail'
 
@@ -25,6 +25,7 @@ export default async function RecordDetailPage({ params }: { params: Promise<{ o
     // All org users, deactivated too, so stored people still show by name; inputs offer only active ones.
     prisma.user.findMany({ where: { orgId: user.orgId }, select: { id: true, name: true, isActive: true }, orderBy: { name: 'asc' } }),
   ])
+  const backlinks = await linkedFrom(user, object.orgId, object.id, record.id)
   const raw = record.values
   const values = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as { [key: string]: Value }
   const listHref = `/records/${encodeURIComponent(object.key)}`
@@ -41,6 +42,61 @@ export default async function RecordDetailPage({ params }: { params: Promise<{ o
         </p>
       </div>
       <RecordDetail recordId={record.id} listHref={listHref} fields={fields.map(toFieldDTO)} initialValues={values} people={people} />
+      {backlinks.map((b) => (
+        <section key={b.fieldId} className="space-y-2 rounded-md border p-4">
+          <h2 className="text-sm font-medium">
+            {b.objectName} <span className="font-normal text-muted-foreground">· via {b.fieldLabel} · {b.items.length}{b.items.length === BACKLINK_LIMIT ? '+' : ''}</span>
+          </h2>
+          {b.items.length === 0 ? (
+            <p className="text-sm text-muted-foreground">None yet.</p>
+          ) : (
+            <ul className="divide-y text-sm">
+              {b.items.map((i) => (
+                <li key={i.id}>
+                  <Link href={`/records/${encodeURIComponent(b.objectKey)}/${i.id}`} className="block py-1.5 hover:underline">
+                    {i.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ))}
     </div>
+  )
+}
+
+// shortcut: shows the newest 50 per link field; link to a filtered list view if records get more than that.
+const BACKLINK_LIMIT = 50
+
+// Records of any object whose link field points at this record ("Merchant
+// accounts via Bank/PG"). Each source object's own recordScope applies, so a
+// rep never sees linking records they couldn't open.
+async function linkedFrom(user: SessionUser, orgId: string, objectTypeId: string, recordId: string) {
+  const linkFields = await prisma.objectField.findMany({
+    where: { orgId, type: 'link' },
+    include: { objectType: true },
+    orderBy: [{ objectType: { position: 'asc' } }, { position: 'asc' }],
+  })
+  const pointing = linkFields.filter((f) => readConfig(f.config).targetObjectTypeId === objectTypeId)
+  return Promise.all(
+    pointing.map(async (f) => {
+      const [rows, srcFields] = await Promise.all([
+        prisma.objectRecord.findMany({
+          where: { ...recordScope(user, f.objectType), values: { path: [f.key], array_contains: [recordId] } },
+          orderBy: { updatedAt: 'desc' },
+          take: BACKLINK_LIMIT,
+          select: { id: true, values: true },
+        }),
+        listFields(f.objectTypeId, orgId),
+      ])
+      return {
+        fieldId: f.id,
+        fieldLabel: f.label,
+        objectKey: f.objectType.key,
+        objectName: f.objectType.name,
+        items: rows.map((r) => ({ id: r.id, title: recordTitle(srcFields, (r.values ?? {}) as { [key: string]: Value }, r.id) })),
+      }
+    }),
   )
 }

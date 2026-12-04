@@ -61,6 +61,7 @@ const ORG = 'org-a'
 const leadsRoute = await import('@/app/api/leads/[id]/route')
 const activitiesRoute = await import('@/app/api/activities/route')
 const viewsIdRoute = await import('@/app/api/views/[id]/route')
+const viewsRoute = await import('@/app/api/views/route')
 const tasksIdRoute = await import('@/app/api/tasks/[id]/route')
 const companiesIdRoute = await import('@/app/api/companies/[id]/route')
 const leadDetailPage = (await import('@/app/leads/[id]/page')).default
@@ -239,17 +240,22 @@ describe('GET /api/activities — scoped through the lead relation', () => {
   })
 })
 
-describe('DELETE /api/views/[id] — known weak guard', () => {
-  // Documents CURRENT behaviour: the guard is userId-only, with no orgId
-  // term. It is safe today only because a User belongs to exactly one org.
-  // If an orgId filter is added later this test should be tightened, not
-  // deleted. See decisions.md.
-  it('scopes the guard to the calling user', async () => {
+describe('DELETE /api/views/[id]', () => {
+  const where = () => calls.find(c => c.model === 'savedView' && c.op === 'findFirst')!.args.where as Record<string, unknown>
+
+  it('scopes the guard to the org and the calling user', async () => {
     results.set('savedView.findFirst', { id: 'v-1' })
     await viewsIdRoute.DELETE(req(), params('v-1'))
-    const where = calls.find(c => c.model === 'savedView' && c.op === 'findFirst')!.args
-      .where as Record<string, unknown>
-    expect(where.userId).toBe('u-sales')
+    expect(where().orgId).toBe('org-a')
+    expect(where().OR).toEqual([{ userId: 'u-sales' }])
+  })
+
+  it('lets an admin also remove shared views, still inside their org', async () => {
+    session.user = asUser({ id: 'u-admin', role: 'admin' })
+    results.set('savedView.findFirst', { id: 'v-1' })
+    await viewsIdRoute.DELETE(req(), params('v-1'))
+    expect(where().orgId).toBe('org-a')
+    expect(where().OR).toEqual([{ userId: 'u-admin' }, { shared: true }])
   })
 
   it('does not delete a view belonging to someone else', async () => {
@@ -257,6 +263,35 @@ describe('DELETE /api/views/[id] — known weak guard', () => {
     const res = await viewsIdRoute.DELETE(req(), params('v-other'))
     expect(res.status).toBe(404)
     expect(calls.some(c => c.op === 'delete')).toBe(false)
+  })
+})
+
+describe('/api/views record views', () => {
+  it("rejects filing a view under another org's object", async () => {
+    results.set('objectType.count', 0)
+    const res = await viewsRoute.POST(jsonReq({ name: 'x', filters: {}, viewType: 'record:obj-b' }))
+    expect(res.status).toBe(400)
+    const where = calls.find(c => c.model === 'objectType' && c.op === 'count')!.args.where as Record<string, unknown>
+    expect(where).toEqual({ id: 'obj-b', orgId: 'org-a' })
+    expect(calls.some(c => c.op === 'create')).toBe(false)
+  })
+
+  it('only admins may share a view', async () => {
+    results.set('objectType.count', 1)
+    const res = await viewsRoute.POST(jsonReq({ name: 'x', filters: {}, viewType: 'record:obj-a', shared: true }))
+    expect(res.status).toBe(403)
+    session.user = asUser({ role: 'admin' })
+    const ok = await viewsRoute.POST(jsonReq({ name: 'x', filters: {}, viewType: 'record:obj-a', shared: true }))
+    expect(ok.status).toBe(200)
+    const data = calls.find(c => c.model === 'savedView' && c.op === 'create')!.args.data as Record<string, unknown>
+    expect(data).toMatchObject({ orgId: 'org-a', shared: true, viewType: 'record:obj-a' })
+  })
+
+  it('lists own and shared views in the caller org only', async () => {
+    results.set('objectType.count', 1)
+    await viewsRoute.GET(req('http://test/api/views?type=record:obj-a'))
+    const where = calls.find(c => c.model === 'savedView' && c.op === 'findMany')!.args.where as Record<string, unknown>
+    expect(where).toEqual({ orgId: 'org-a', viewType: 'record:obj-a', OR: [{ userId: 'u-sales' }, { shared: true }] })
   })
 })
 

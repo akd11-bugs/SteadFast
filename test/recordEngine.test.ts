@@ -204,6 +204,27 @@ describe('schema edits', () => {
     expect((await res.json()).count).toBe(3)
     expect(calls.find((c) => c.op === '$queryRaw')!.args.values).toContainEqual(['b'])
   })
+
+  it('moves records off a removed stage and drops it in one transaction', async () => {
+    session.user = asUser(ADMIN)
+    db.objectField.push({ ...FIELD_A, id: 'f-s', key: 'stage_k', type: 'status', config: { options: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }] } })
+    const tx = vi.spyOn(prismaStub, '$transaction')
+    const res = await fieldIdRoute.PATCH(jsonReq({ config: { options: [{ key: 'a', label: 'A' }] }, reassign: 'a' }, 'PATCH'), params('f-s'))
+    expect(res.status).toBe(200)
+    expect(tx).toHaveBeenCalledTimes(1)
+    const move = calls.find((c) => c.op === '$executeRaw')!
+    expect(move.args.sql).toContain('jsonb_build_object')
+    expect(move.args.values).toEqual(['stage_k', 'a', 'org-a', 'obj-a', 'stage_k', ['b']])
+    expect(calls.some((c) => c.op === '$queryRaw')).toBe(false) // no 409 count when reassigning
+  })
+
+  it('rejects reassigning to a removed or unknown option', async () => {
+    session.user = asUser(ADMIN)
+    db.objectField.push({ ...FIELD_A, id: 'f-s', key: 'stage_k', type: 'status', config: { options: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }] } })
+    const res = await fieldIdRoute.PATCH(jsonReq({ config: { options: [{ key: 'a', label: 'A' }] }, reassign: 'b' }, 'PATCH'), params('f-s'))
+    expect(res.status).toBe(400)
+    expect(calls.some((c) => c.op === '$executeRaw')).toBe(false)
+  })
 })
 
 describe('records', () => {

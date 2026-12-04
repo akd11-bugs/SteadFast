@@ -37,6 +37,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (!Number.isInteger(body.position) || body.position < 0) return badRequest('position must be a non-negative integer')
     data.position = body.position
   }
+  let reassign: { removed: string[]; to: string | null } | null = null
   if (body.config !== undefined) {
     if (!isFieldType(field.type)) return badRequest('field has an unknown type')
     const checked = validateConfig(field.type, body.config)
@@ -44,7 +45,18 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (field.type === 'link' && checked.config.targetObjectTypeId !== readConfig(field.config).targetObjectTypeId) {
       return badRequest('a link field cannot change its target object')
     }
-    if (OPTION_TYPES.has(field.type)) {
+    // reassign: move records off removed options (status/select only) instead
+    // of refusing, e.g. deleting a pipeline stage that still holds records.
+    if (body.reassign !== undefined) {
+      if (field.type !== 'status' && field.type !== 'select') return badRequest('reassign applies only to status and select fields')
+      const to = body.reassign
+      const keys = new Set((checked.config.options ?? []).map((o) => o.key))
+      if (to === null ? field.required : typeof to !== 'string' || !keys.has(to)) {
+        return badRequest(to === null ? 'this field is required; pick an option to move records to' : 'reassign must be one of the remaining options')
+      }
+      const removed = (readConfig(field.config).options ?? []).map((o) => o.key).filter((k) => !keys.has(k))
+      reassign = { removed, to }
+    } else if (OPTION_TYPES.has(field.type)) {
       const inUse = await removedOptionsInUse(field, checked.config)
       if (inUse > 0) {
         return NextResponse.json(
@@ -56,7 +68,20 @@ export async function PATCH(req: Request, { params }: Ctx) {
     data.config = checked.config as Prisma.InputJsonValue
   }
 
-  const updated = await prisma.objectField.update({ where: { id: field.id }, data })
+  const move = reassign
+  const updated = move?.removed.length
+    ? // One transaction: no record is left holding an option that no longer exists.
+      (
+        await prisma.$transaction([
+          prisma.$executeRaw(Prisma.sql`UPDATE "ObjectRecord"
+            SET "values" = ${move.to === null ? Prisma.sql`"values" - ${field.key}::text` : Prisma.sql`"values" || jsonb_build_object(${field.key}::text, ${move.to}::text)`},
+                "updatedAt" = NOW()
+            WHERE "orgId" = ${field.orgId} AND "objectTypeId" = ${field.objectTypeId}
+              AND ("values" ->> ${field.key}) = ANY(${move.removed}::text[])`),
+          prisma.objectField.update({ where: { id: field.id }, data }),
+        ])
+      )[1]
+    : await prisma.objectField.update({ where: { id: field.id }, data })
   return NextResponse.json({ field: fieldOut(updated) })
 }
 

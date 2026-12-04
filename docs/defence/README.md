@@ -19,6 +19,7 @@ Every claim cites code. If the code changes, the brief changes in the same commi
 | Google Sheet sync and its review step | [sheet-sync.md](sheet-sync.md) |
 | Workflow rules | [workflow-rules.md](workflow-rules.md) |
 | Record engine: custom objects, fields, records, table view | [record-engine.md](record-engine.md) |
+| Lead search by phone/email, per-field lead filters | [lead-search-filters.md](lead-search-filters.md) |
 
 ## Phase 1 changes (stability and security)
 
@@ -95,4 +96,3 @@ Residual: `set-password` still passes the request origin as `redirectTo` to Neon
 - The vulnerable code runs, if at all, on Neon's side, and Neon patches it.
 - Upgrading would not clear the warning: the newest `@neondatabase/auth` (0.7.0-beta) pins `better-auth` 1.7.6, still inside the flagged range.
 - Revisit when Neon ships a release on `better-auth` >= 1.7.7, or if we ever run Better Auth ourselves.
-- [Lead search and per-field filters](lead-search-filters.md) — phone/email search, Add filter on every lead field.

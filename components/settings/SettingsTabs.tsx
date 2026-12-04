@@ -7,6 +7,7 @@ import { CheckCircle2, AlertCircle } from 'lucide-react'
 import { STAGES, STAGE_LABELS, STAGE_DESCRIPTIONS, SOURCES, SOURCE_LABELS } from '@/lib/types'
 import { OrganisationPanel } from '@/components/settings/OrganisationPanel'
 import { OrgBrandingCard } from '@/components/settings/OrgBrandingCard'
+import { RecordsAddonCard } from '@/components/settings/RecordsAddonCard'
 import { EmailSettingsCard } from '@/components/settings/EmailSettingsCard'
 import { SetPasswordCard } from '@/components/settings/SetPasswordCard'
 import { OrgEmailSettingsCard } from '@/components/settings/OrgEmailSettingsCard'
@@ -61,6 +62,7 @@ interface SettingsTabsProps {
   stepDefs: StageDef[]
   fieldDefs: FieldDef[]
   pendingSubStatusDefs: PendingSubStatusDef[]
+  recordsEnabled: boolean
 }
 
 // Groups the settings page's cards by what they're actually for, rather than
@@ -82,6 +84,7 @@ export function SettingsTabs({
   stepDefs,
   fieldDefs,
   pendingSubStatusDefs,
+  recordsEnabled,
 }: SettingsTabsProps) {
   return (
     <Tabs defaultValue="general">
@@ -102,6 +105,7 @@ export function SettingsTabs({
       {isAdminUser && (
         <TabsContent value="organization" className="space-y-6 pt-2">
           <OrgBrandingCard />
+          <RecordsAddonCard enabled={recordsEnabled} />
           <OrganisationPanel
             initialUsers={users as never}
             initialInvites={invites as never}

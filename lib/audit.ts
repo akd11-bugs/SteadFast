@@ -24,6 +24,8 @@ export type AuditAction =
   | 'reports_api_key_revoked'
   | 'agent_api_key_generated'
   | 'agent_api_key_revoked'
+  | 'records_enabled'
+  | 'records_disabled'
 
 export async function logAudit(entry: {
   action: AuditAction

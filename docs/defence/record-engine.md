@@ -13,8 +13,8 @@ Lost. Members then work with those records on `/records/<object>`: a table they
 can search, sort, filter and page through, a "New record" form generated from the
 fields, and a detail page where every field is edited in place. An object can be
 set to "members see only records they own". The whole feature is off per org
-(`Organization.recordEngineEnabled`) until we switch that org on with
-`scripts/record-engine-flag.mjs`. While it is off, every engine page and API
+(`Organization.recordEngineEnabled`) until an org admin adds it in Settings →
+Organization (or we run `scripts/record-engine-flag.mjs`). While it is off, every engine page and API
 returns 404 and the nav link is hidden. Today's Leads screens are unchanged.
 
 ## 2. Why X instead of Y
@@ -154,3 +154,31 @@ The four widget types:
 - A widget whose record type or field was deleted later shows "was deleted" instead of failing.
 - Widget filters are stored and applied, but the editor doesn't offer them yet.
 - Each card makes one request. That's fine at 24 widgets.
+
+## Step 2½a: admin adds the Records section (`app/api/settings/records/route.ts`)
+
+**What it does.** Settings → Organization has a Records card. An admin clicks "Add Records section" and the
+Records nav, pages and APIs appear for everyone in their org; "Remove Records section" hides them again. It is
+an add-on next to leads (spec decision 2026-12-04): leads, pipeline and onboarding are never touched.
+
+**Why X instead of Y.**
+- Self-serve switch instead of only our script: most customers are existing CRM orgs who opt in themselves.
+  The script stays for us.
+- Removing hides, never deletes: records, objects, views and the dashboard stay in the database, so an admin
+  who switches it off by mistake loses nothing. Deleting data is a separate, deliberate action (delete an object).
+- A confirm dialog on remove only: adding is harmless; removing hides work from every member.
+
+**Malicious actors.**
+- Sales rep or operations user: `isAdmin` check → 403 before any write (`route.ts:15`). Tested.
+- Admin of org A trying to switch org B: the org comes from the session (`where: { id: user.orgId }`); an
+  `orgId` in the body is ignored. Tested (`test/tenantIsolation.test.ts`, "switches only the caller's own org").
+- Anonymous: `requireApiUser` → 401.
+- Junk input: anything but a JSON boolean → 400.
+
+**Data structures.** No schema change: the existing `Organization.recordEngineEnabled` boolean. Each change
+writes an `AuditLog` row (`records_enabled` / `records_disabled`) with the acting admin.
+
+**Where it fails.**
+- An admin removes Records while a member has a record page open: that member's next request gets 404. Accepted.
+- The audit write runs after the update without a transaction; if it fails the switch still applied and the
+  admin sees an error. Accepted: the flag is harmless to flip back.

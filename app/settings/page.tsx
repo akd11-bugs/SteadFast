@@ -83,6 +83,7 @@ export default async function SettingsPage() {
           anthropicModel: process.env.ANTHROPIC_MODEL ?? null,
         }}
         orgSlug={org?.slug ?? null}
+        recordsEnabled={!!user.recordEngineEnabled}
         users={users}
         invites={invites}
         stageDefs={stageDefs.map((s) => ({ id: s.id, key: s.key, label: s.label, isCore: s.isCore }))}

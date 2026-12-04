@@ -63,6 +63,7 @@ const activitiesRoute = await import('@/app/api/activities/route')
 const viewsIdRoute = await import('@/app/api/views/[id]/route')
 const viewsRoute = await import('@/app/api/views/route')
 const dashboardRoute = await import('@/app/api/dashboard/route')
+const recordsSettingRoute = await import('@/app/api/settings/records/route')
 const tasksIdRoute = await import('@/app/api/tasks/[id]/route')
 const companiesIdRoute = await import('@/app/api/companies/[id]/route')
 const leadDetailPage = (await import('@/app/leads/[id]/page')).default
@@ -465,5 +466,24 @@ describe('PUT /api/dashboard', () => {
     const ok = await dashboardRoute.PUT(put({ widgets: [W] }))
     expect(ok.status).toBe(200)
     expect(calls.find((c) => c.model === 'dashboard' && c.op === 'upsert')!.args.where).toEqual({ orgId: 'org-a' })
+  })
+})
+
+describe('PUT /api/settings/records', () => {
+  const put = (body: unknown) => new Request('http://test/api/settings/records', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+  it('is admin only', async () => {
+    const res = await recordsSettingRoute.PUT(put({ enabled: true }))
+    expect(res.status).toBe(403)
+    expect(calls.some((c) => c.op === 'update')).toBe(false)
+  })
+
+  it("switches only the caller's own org, ignoring any orgId in the body", async () => {
+    session.user = asUser({ id: 'u-admin', role: 'admin' })
+    expect((await recordsSettingRoute.PUT(put({ enabled: 'yes' }))).status).toBe(400)
+    const res = await recordsSettingRoute.PUT(put({ enabled: true, orgId: 'org-b' }))
+    expect(res.status).toBe(200)
+    const upd = calls.find((c) => c.model === 'organization' && c.op === 'update')!
+    expect(upd.args).toEqual({ where: { id: 'org-a' }, data: { recordEngineEnabled: true } })
   })
 })

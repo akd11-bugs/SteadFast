@@ -30,6 +30,7 @@ Decisions taken (2026-11-22):
 | Ops panel | Sales records get **"Hand off to onboarding team"**. The onboarding team has its **own pipeline, customisable by that team**, and assigns one of its members. |
 | Order | Engine first. White-label (old Phase 2) and the visual redesign (old Phase 3) are done once, on the new screens. |
 | Record visibility (2026-12-02) | Per-object switch "members see only records they own" (`ObjectType.restrictToOwner`). Admin and operations see all. A full permission matrix stays out of scope. |
+| Who it's for (2026-12-04) | **Existing CRM customers first.** Records is an add-on an org switches on next to its leads; leads stay the core and are not moved. Most features are built for orgs already running on the lead CRM, so Records must connect to their leads (link a record to a lead, hand a won lead into a record) rather than replace them. The full lead → record migration (section 7) is deferred, not cancelled. |
 | Out of scope now | Third-party integrations (Slack, Outlook, etc.), mobile push, formula/lookup fields. |
 
 ## 1. Data model
@@ -180,6 +181,10 @@ can point at any Postgres region); regulatory sign-off is theirs.
 
 ## 7. Migration of existing orgs
 
+> **Deferred (2026-12-04).** Records is an add-on next to leads for existing customers (see the decision
+> table). Nothing below runs until we decide to retire the lead screens; until then the "Records for existing
+> orgs" items in section 8 come first.
+
 1. Engine tables land; nothing reads them.
 2. A migration script maps each org: `StageDefinition` + `PendingSubStatusDefinition` → Deal status options;
    `LeadFieldDefinition` → Fields; Lead+Company+Person → Records with links; Activity → Comments/activity
@@ -208,7 +213,11 @@ can point at any Postgres region); regulatory sign-off is theirs.
 2. Views: Kanban + Calendar tabs, saved/shared views, editable stages on the board, configurable dashboard
    widgets, record types in the sidebar, link filters, linked records on a record's page. **Done** (cd07e6e,
    20e2d9b, step 2c). Not yet: private dashboards, filters in the widget editor, matrix view.
-3. Teams + hand-off + onboarding pipeline.
+2½. Records for existing orgs (2026-12-04): an admin switch in Settings to add the Records section (today only
+   our script can); a link field that points at the org's leads; CSV import into a record type; one-click
+   fintech templates usable by an org that already has leads (e.g. Merchant accounts).
+3. Teams + hand-off + onboarding pipeline. Hand-off starts from an existing **lead** (won → record in the
+   onboarding pipeline, linked back to the lead).
 4. Fintech product features (section 6a): audit trail, `sensitive` field type.
 5. Templates + blank-canvas signup + the fintech templates (section 6); migration script for existing orgs.
 6. Notifications: comments/@mentions, bell, preferences, digest email.

@@ -227,5 +227,16 @@ can point at any Postgres region); regulatory sign-off is theirs.
 7. Automations: outbox, worker, rule builder UI, retire `WorkflowRule`.
 8. White-label (per-org name/logo/colour) and visual redesign on the new screens.
 
+**Future (parked 2026-12-07): WhatsApp.** Official Meta WhatsApp Cloud API only (no unofficial WhatsApp Web bots:
+number bans).
+- v1, team bot: users link their number (code check); change lead stage, add notes, ask "my follow-ups today"
+  by chat (Claude reads the message, every write confirmed with YES, acting with that user's `leadScope`);
+  daily report and alerts (new lead / task assigned / won) as approved template messages.
+- v2, lead inbox: WhatsApp chats with leads on the lead timeline, then broadcasts.
+- Open decisions: Meta direct vs a provider (Gupshup/Interakt/AiSensy); one shared number (pilot) vs a number
+  per customer (white-label, Meta Embedded Signup); costs per conversation + Claude per command.
+- Reference: github.com/ArnasDon/wacrm (MIT; Next.js + Supabase, official Cloud API) for the webhook,
+  signature check, template send and inbox shape. Read its code and keep its notice before reusing any.
+
 ## Open questions
 - Volume target per org (records, users) to confirm the JSONB `shortcut:` is safe.

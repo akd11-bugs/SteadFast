@@ -96,6 +96,8 @@ export interface Lead {
   notes: string
   customFieldsJson?: string
   tags?: LeadTag[]
+  pipelineId?: string | null
+  pipelineName?: string // set by the Leads page only
   position: number
   createdAt: Date | string
   updatedAt: Date | string

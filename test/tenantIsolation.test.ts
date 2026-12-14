@@ -61,6 +61,8 @@ const ORG = 'org-a'
 const leadsRoute = await import('@/app/api/leads/[id]/route')
 const tagsRoute = await import('@/app/api/tags/route')
 const tagRoute = await import('@/app/api/tags/[id]/route')
+const pipelinesRoute = await import('@/app/api/pipelines/route')
+const pipelineRoute = await import('@/app/api/pipelines/[id]/route')
 const activitiesRoute = await import('@/app/api/activities/route')
 const viewsIdRoute = await import('@/app/api/views/[id]/route')
 const viewsRoute = await import('@/app/api/views/route')
@@ -564,6 +566,43 @@ describe('tags', () => {
     const res = await leadsRoute.PATCH(json('http://test/api/leads/l1', 'PATCH', { tagIds: ['t-own', 't-other'] }), params('l1'))
     expect(res.status).toBe(400)
     expect(calls.find((c) => c.model === 'tag' && c.op === 'count')!.args.where).toEqual({ id: { in: ['t-own', 't-other'] }, orgId: 'org-a' })
+    expect(calls.some((c) => c.model === 'lead' && c.op === 'update')).toBe(false)
+  })
+})
+
+describe('pipelines', () => {
+  const json = (url: string, method: string, body: unknown) =>
+    new Request(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+  it("creates only for admins and only in the caller's org", async () => {
+    session.user = asUser()
+    expect((await pipelinesRoute.POST(json('http://test/api/pipelines', 'POST', { name: 'Partners' }))).status).toBe(403)
+    session.user = asUser({ id: 'u-admin', role: 'admin' })
+    results.set('pipeline.findMany', [{ id: 'pl_default_org-a', name: 'Sales pipeline' }])
+    results.set('pipeline.count', 1)
+    results.set('pipeline.create', { id: 'pl-2', name: 'Partners' })
+    expect((await pipelinesRoute.POST(json('http://test/api/pipelines', 'POST', { name: 'Partners', orgId: 'org-b' }))).status).toBe(201)
+    expect(calls.find((c) => c.model === 'pipeline' && c.op === 'create')!.args.data).toEqual({ orgId: 'org-a', name: 'Partners' })
+  })
+
+  it('rename and delete are scoped to the caller org; the default is never deleted', async () => {
+    session.user = asUser({ id: 'u-admin', role: 'admin' })
+    results.set('pipeline.updateMany', { count: 0 })
+    expect((await pipelineRoute.PATCH(json('http://test/api/pipelines/p1', 'PATCH', { name: 'X' }), params('p1'))).status).toBe(404)
+    expect(calls.find((c) => c.model === 'pipeline' && c.op === 'updateMany')!.args.where).toEqual({ id: 'p1', orgId: 'org-a' })
+    expect((await pipelineRoute.DELETE(new Request('http://test/api/pipelines/p1'), params('p1'))).status).toBe(404)
+    expect(calls.find((c) => c.model === 'pipeline' && c.op === 'findFirst')!.args.where).toEqual({ id: 'p1', orgId: 'org-a' })
+    results.set('pipeline.findFirst', { id: 'pl_default_org-a' })
+    expect((await pipelineRoute.DELETE(new Request('http://test/api/pipelines/x'), params('pl_default_org-a'))).status).toBe(400)
+    expect(calls.some((c) => c.model === 'pipeline' && c.op === 'delete')).toBe(false)
+  })
+
+  it("only moves a lead into a pipeline of the lead's own org", async () => {
+    session.user = asUser({ id: 'u-admin', role: 'admin' })
+    results.set('lead.findFirst', { orgId: 'org-a', stage: 'new', customFieldsJson: '{}' })
+    const res = await leadsRoute.PATCH(json('http://test/api/leads/l1', 'PATCH', { pipelineId: 'pl-of-org-b' }), params('l1'))
+    expect(res.status).toBe(400)
+    expect(calls.find((c) => c.model === 'pipeline' && c.op === 'findFirst')!.args.where).toEqual({ id: 'pl-of-org-b', orgId: 'org-a' })
     expect(calls.some((c) => c.model === 'lead' && c.op === 'update')).toBe(false)
   })
 })

@@ -51,7 +51,7 @@ import { PipelineProgressBar } from './PipelineProgressBar'
 import { LeadOverviewFields } from './LeadOverviewFields'
 import { TagPicker } from './TagPicker'
 import { HighlightsGrid, type Highlight } from '@/components/shared/HighlightsGrid'
-import { usePipelineConfig, useLeadFieldDefinitions } from '@/lib/hooks/usePipelineConfig'
+import { usePipelineConfig, useLeadFieldDefinitions, usePipelines } from '@/lib/hooks/usePipelineConfig'
 import { suggestStage } from '@/lib/aiExtraction'
 import { isSafeUrl } from '@/lib/types'
 
@@ -132,6 +132,7 @@ export function LeadRecordView({
   const { columns, onboardingSteps, pendingSubStatuses } = usePipelineConfig()
   const onboardingStepLabels = Object.fromEntries(onboardingSteps.map((s) => [s.key, s.label]))
   const { fields: customFieldDefs } = useLeadFieldDefinitions()
+  const pipelines = usePipelines()
   const customFieldValues = useMemo<Record<string, unknown>>(() => {
     try {
       return lead.customFieldsJson ? JSON.parse(lead.customFieldsJson) : {}
@@ -342,6 +343,7 @@ export function LeadRecordView({
             saving={saving}
             customFieldDefs={customFieldDefs}
             customFieldValues={customFieldValues}
+            pipelines={pipelines}
             onSave={(patch) => patchLead(patch as Partial<Lead>)}
             onStageSelect={(key, label) => setStageChangeTarget({ key, label })}
             readOnlyFields={

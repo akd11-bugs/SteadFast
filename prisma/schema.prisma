@@ -327,6 +327,19 @@ model Person {
   @@index([orgId, name])
 }
 
+// Separate lead boards (e.g. Direct merchants, Partners). All pipelines share
+// the org's stages. The default one has id `pl_default_<orgId>`, can be
+// renamed but not deleted, and holds every lead whose pipelineId is null.
+model Pipeline {
+  id        String   @id @default(cuid())
+  orgId     String
+  name      String
+  createdAt DateTime @default(now())
+  leads     Lead[]
+
+  @@index([orgId])
+}
+
 // Org-defined labels on leads (partner, reseller, which organisation a deal
 // came through…). Any member can create and attach one; admins rename/delete.
 model Tag {
@@ -383,6 +396,8 @@ model Lead {
   tasks           Task[]
   jobRunIssues    JobRunIssue[]
   tags            Tag[]
+  pipelineId      String?      // null = the org's default pipeline (lib/pipelines.ts)
+  pipeline        Pipeline?    @relation(fields: [pipelineId], references: [id], onDelete: SetNull)
 
   @@index([orgId])
   @@index([stage, position])
@@ -394,6 +409,7 @@ model Lead {
   @@index([onboardedAt])
   @@index([wonAt])
   @@index([expectedCloseDate])
+  @@index([orgId, pipelineId])
 }
 
 model User {

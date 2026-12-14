@@ -27,9 +27,11 @@ import { Input } from '@/components/ui/input'
 
 interface KanbanBoardProps {
   initialLeads: Lead[]
+  // The other pipelines a card can be moved to (not the one on screen).
+  pipelineTargets?: { id: string; name: string }[]
 }
 
-export function KanbanBoard({ initialLeads }: KanbanBoardProps) {
+export function KanbanBoard({ initialLeads, pipelineTargets }: KanbanBoardProps) {
   const router = useRouter()
   const [leads, setLeads] = useState<Lead[]>(initialLeads)
   const [activeLead, setActiveLead] = useState<Lead | null>(null)
@@ -37,6 +39,20 @@ export function KanbanBoard({ initialLeads }: KanbanBoardProps) {
   const [stageChange, setStageChange] = useState<{ leadId: string; target: BoardColumnKey; targetLabel: string } | null>(null)
   const { columns, pendingSubStatuses, loading: columnsLoading } = usePipelineConfig()
   const [search, setSearch] = useState('')
+  const [boardError, setBoardError] = useState<string | null>(null)
+
+  // Moving to another pipeline takes the card off this board once saved.
+  async function movePipeline(lead: Lead, pipelineId: string) {
+    setBoardError(null)
+    const res = await fetch(`/api/leads/${lead.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ pipelineId }),
+    }).catch(() => null)
+    if (!res?.ok) return setBoardError(`Moving ${lead.company.name} failed: ${(await res?.json().catch(() => null))?.error ?? 'check your connection'}`)
+    setLeads((prev) => prev.filter((l) => l.id !== lead.id))
+    router.refresh()
+  }
 
   function applyUpdatedLead(updated: Lead) {
     setLeads((prev) => prev.map((l) => (l.id === updated.id ? { ...l, ...updated } : l)))
@@ -144,6 +160,11 @@ export function KanbanBoard({ initialLeads }: KanbanBoardProps) {
           </span>
         )}
       </div>
+      {boardError && (
+        <p role="alert" className="mb-2 text-sm text-destructive">
+          {boardError}
+        </p>
+      )}
       <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
         <div className="kanban-scroll overflow-x-auto pb-4">
           <div className="flex gap-3 min-w-max">
@@ -157,6 +178,8 @@ export function KanbanBoard({ initialLeads }: KanbanBoardProps) {
                     onCardClick={setDetailLead}
                     moveTargets={columns}
                     onMove={openMove}
+                    pipelineTargets={pipelineTargets}
+                    onMovePipeline={movePipeline}
                     onTagsChange={(lead, tags) => setLeads((prev) => prev.map((l) => (l.id === lead.id ? { ...l, tags } : l)))}
                   />
                 </SortableContext>

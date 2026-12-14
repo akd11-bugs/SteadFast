@@ -13,6 +13,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 
@@ -23,6 +24,8 @@ interface LeadCardProps {
   moveTargets?: BoardColumn[]
   onMove?: (lead: Lead, target: BoardColumnKey) => void
   onTagsChange?: (lead: Lead, tags: LeadTag[]) => void
+  pipelineTargets?: { id: string; name: string }[]
+  onMovePipeline?: (lead: Lead, pipelineId: string) => void
 }
 
 // Keeps a tap/click/keypress inside the move menu from reaching the card's
@@ -30,7 +33,7 @@ interface LeadCardProps {
 // bubble through this wrapper, so the menu items are covered too.
 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 
-export function LeadCard({ lead, onClick, isDragging, moveTargets, onMove, onTagsChange }: LeadCardProps) {
+export function LeadCard({ lead, onClick, isDragging, moveTargets, onMove, onTagsChange, pipelineTargets, onMovePipeline }: LeadCardProps) {
   const sortable = useSortable({ id: lead.id })
   const style = isDragging
     ? { opacity: 1 }
@@ -117,6 +120,17 @@ export function LeadCard({ lead, onClick, isDragging, moveTargets, onMove, onTag
                           {c.label}
                         </DropdownMenuItem>
                       ))}
+                    {pipelineTargets && pipelineTargets.length > 0 && onMovePipeline && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel className="text-xs text-muted-foreground">Move to pipeline</DropdownMenuLabel>
+                        {pipelineTargets.map((p) => (
+                          <DropdownMenuItem key={p.id} onSelect={() => onMovePipeline(lead, p.id)}>
+                            {p.name}
+                          </DropdownMenuItem>
+                        ))}
+                      </>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>

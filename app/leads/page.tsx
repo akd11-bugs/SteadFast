@@ -7,6 +7,7 @@ import { BOARD_COLUMN_LABELS, boardColumnToInput, SOURCE_LABELS, type BoardColum
 import { getRange, parseRangeKey, RANGE_LABELS, type RangeKey } from '@/lib/reportRange'
 import { getPendingSubStatusDefinitions } from '@/lib/pipelineConfig'
 import { buildFilters } from '@/lib/leadFilters'
+import { getPipelines } from '@/lib/pipelines'
 
 export const dynamic = 'force-dynamic'
 
@@ -73,6 +74,11 @@ export default async function LeadsPage({
     include: { company: true, person: true, tags: { select: { id: true, name: true, color: true }, orderBy: { name: 'asc' } } },
   })
 
+  // Pipeline name per lead for the table; null means the org's default pipeline.
+  const pipelines = await getPipelines(user.orgId)
+  const pipelineNames = new Map(pipelines.map((p) => [p.id, p.name]))
+  const rows = leads.map((l) => ({ ...l, pipelineName: (l.pipelineId && pipelineNames.get(l.pipelineId)) || pipelines[0].name }))
+
   const admin = isAdmin(user)
   const owners = admin
     ? await prisma.user.findMany({ where: { isActive: true, orgId: { in: user.visibleOrgIds } }, select: { id: true, name: true }, orderBy: { name: 'asc' } })
@@ -96,7 +102,7 @@ export default async function LeadsPage({
         </div>
       )}
       <LeadsTable
-        initialLeads={leads as any}
+        initialLeads={rows as any}
         initialQuery={q}
         /* 'pending' has no column of its own (its sub-statuses are the columns), so it can't seed the column filter. */
         initialStage={stage && stage !== 'pending' ? stage : undefined}

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { resolvePipelineId } from '@/lib/pipelines'
 import { requireApiUser, leadScope } from '@/lib/session'
 import { validateLeadFields } from '@/lib/types'
 import { readJsonBody } from '@/lib/http'
@@ -73,6 +74,9 @@ export async function POST(req: Request) {
     }
   }
 
+  const pipelineId = body.pipelineId === undefined ? null : await resolvePipelineId(user.orgId, body.pipelineId)
+  if (pipelineId === false) return NextResponse.json({ error: 'Unknown pipeline' }, { status: 400 })
+
   const person = body.poc?.trim()
     ? await findOrCreatePerson(user.orgId, company.id, body.poc, {
         linkedinUrl: body.linkedinUrl || null,
@@ -98,6 +102,7 @@ export async function POST(req: Request) {
       type: body.type ?? 'merchant',
       notes: body.notes ?? '',
       customFieldsJson,
+      pipelineId,
       position: body.position ?? 0,
     },
     include: { company: true, person: true },

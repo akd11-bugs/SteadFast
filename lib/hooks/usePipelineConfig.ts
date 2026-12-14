@@ -137,3 +137,25 @@ export function useLeadFieldDefinitions() {
 
   return { fields: fields ?? [], loading: fields === null }
 }
+
+export interface PipelineChoice {
+  id: string
+  name: string
+  isDefault: boolean
+}
+
+// The caller's org pipelines (default first), fetched once.
+export function usePipelines() {
+  const [pipelines, setPipelines] = useState<PipelineChoice[]>([])
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/pipelines')
+      .then((r) => r.json())
+      .then((d) => !cancelled && setPipelines(d.pipelines ?? []))
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return pipelines
+}

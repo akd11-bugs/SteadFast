@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db'
 import { requireApiUser, leadScope } from '@/lib/session'
 import { validateLeadFields, ONBOARDING_SUB_STAGE_LABELS } from '@/lib/types'
 import { parseTagIds } from '@/lib/tags'
+import { resolvePipelineId } from '@/lib/pipelines'
 import { readJsonBody } from '@/lib/http'
 import { applyStageChange, resolveOpsAssignment } from '@/lib/leadStage'
 import { mergeCustomFields } from '@/lib/leadCustomFields'
@@ -160,6 +161,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     tagIds = ids
   }
 
+  let pipelineId: string | null | undefined
+  if (body.pipelineId !== undefined) {
+    const resolved = await resolvePipelineId(existing.orgId, body.pipelineId)
+    if (resolved === false) return NextResponse.json({ error: 'Unknown pipeline' }, { status: 400 })
+    pipelineId = resolved
+  }
+
   // Renaming the company a lead belongs to, or re-pointing it at a different
   // company entirely, both resolve through the same find-or-create helper
   // every other company entry point uses (app/api/leads/route.ts, bulk
@@ -197,6 +205,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     where: { id },
     data: {
       ...(customFieldsJson !== undefined && { customFieldsJson }),
+      ...(pipelineId !== undefined && { pipelineId }),
       ...(tagIds !== undefined && { tags: { set: tagIds.map((tagId) => ({ id: tagId })) } }),
       ...(nextPersonId !== undefined && { personId: nextPersonId }),
       ...(nextCompanyId !== undefined && { companyId: nextCompanyId }),

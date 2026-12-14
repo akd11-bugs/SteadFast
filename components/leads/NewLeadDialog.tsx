@@ -38,7 +38,7 @@ import {
   type LeadType,
   type BusinessType,
 } from '@/lib/types'
-import { usePipelineConfig, useLeadFieldDefinitions } from '@/lib/hooks/usePipelineConfig'
+import { usePipelineConfig, useLeadFieldDefinitions, usePipelines } from '@/lib/hooks/usePipelineConfig'
 import { CustomFieldsSection } from './CustomFieldsSection'
 import { CompanyPicker } from './CompanyPicker'
 import { TasksToCreateField, type DraftTask } from './TasksToCreateField'
@@ -75,6 +75,14 @@ export function NewLeadDialog({
   const { stages } = usePipelineConfig()
   const { fields: customFieldDefs } = useLeadFieldDefinitions()
   const [customFields, setCustomFields] = useState<Record<string, unknown>>({})
+  const pipelines = usePipelines()
+  const [pipelineId, setPipelineId] = useState('')
+  // Opened from a pipeline board: the new lead goes on that board by default.
+  useEffect(() => {
+    if (!open) return
+    const onBoard = window.location.pathname === '/pipeline'
+    setPipelineId((onBoard && new URLSearchParams(window.location.search).get('p')) || '')
+  }, [open])
   const [tasks, setTasks] = useState<DraftTask[]>([])
   const [pasteText, setPasteText] = useState('')
   const [extracting, setExtracting] = useState(false)
@@ -220,6 +228,7 @@ export function NewLeadDialog({
           businessType: form.businessType || null,
           estimatedVolume: Number(form.estimatedVolume),
           customFields,
+          ...(pipelineId && { pipelineId }),
           force,
         }),
       })
@@ -510,6 +519,23 @@ export function NewLeadDialog({
             <Label htmlFor="notes">Notes</Label>
             <Textarea id="notes" rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           </div>
+          {pipelines.length > 1 && (
+            <div className="space-y-1.5">
+              <Label htmlFor="pipeline">Pipeline</Label>
+              <Select value={pipelineId || pipelines[0].id} onValueChange={(v) => setPipelineId(v)}>
+                <SelectTrigger id="pipeline">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {pipelines.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <CustomFieldsSection
             fields={customFieldDefs}
             values={customFields}

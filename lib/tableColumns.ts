@@ -74,6 +74,7 @@ export function getLeadColumns(customFieldDefs: LeadFieldOption[], columnLabels:
       getValue: (l) => (l.businessType ? BUSINESS_TYPE_LABELS[l.businessType as BusinessType] : '—'),
     },
     { key: 'industry', label: 'Industry', type: 'text', getValue: (l) => l.industry ?? '—' },
+    { key: 'pipeline', label: 'Pipeline', type: 'select', getValue: (l) => l.pipelineName ?? '—' },
     {
       key: 'tags',
       label: 'Tags',

@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CustomFieldsSection } from './CustomFieldsSection'
-import type { LeadFieldOption } from '@/lib/hooks/usePipelineConfig'
+import type { LeadFieldOption, PipelineChoice } from '@/lib/hooks/usePipelineConfig'
 import type { BoardColumn } from '@/lib/boardColumns'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import {
@@ -44,6 +44,7 @@ function draftFrom(lead: Lead) {
     painPoints: lead.painPoints,
     whatTheyWant: lead.whatTheyWant,
     notes: lead.notes,
+    pipelineId: lead.pipelineId ?? '',
   }
 }
 
@@ -86,6 +87,7 @@ export function LeadOverviewFields({
   customFieldDefs,
   customFieldValues,
   readOnlyFields,
+  pipelines = [],
   onSave,
   onStageSelect,
 }: {
@@ -95,6 +97,7 @@ export function LeadOverviewFields({
   customFieldDefs: LeadFieldOption[]
   customFieldValues: Record<string, unknown>
   readOnlyFields?: React.ReactNode
+  pipelines?: PipelineChoice[]
   onSave: (patch: Record<string, unknown>) => Promise<boolean>
   onStageSelect: (key: string, label: string) => void
 }) {
@@ -270,6 +273,29 @@ export function LeadOverviewFields({
             <Value>{stageLabel}</Value>
           )}
         </Field>
+        {pipelines.length > 1 && (
+          <Field label="Pipeline">
+            {editing ? (
+              <Select
+                value={draft.pipelineId || pipelines[0].id}
+                onValueChange={(v) => set('pipelineId')(pipelines.find((p) => p.id === v)?.isDefault ? '' : v)}
+              >
+                <SelectTrigger className="h-8" aria-label="Pipeline">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {pipelines.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Value>{(pipelines.find((p) => p.id === lead.pipelineId) ?? pipelines[0]).name}</Value>
+            )}
+          </Field>
+        )}
         {choice('source', 'Source', SOURCES, SOURCE_LABELS)}
         {choice('type', 'Type', LEAD_TYPES, LEAD_TYPE_LABELS)}
         {choice('quality', 'Quality', QUALITY_LEVELS, QUALITY_LABELS)}

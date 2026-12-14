@@ -38,6 +38,12 @@ export function LeadFilterBar<T>({
     if (!col || col.type !== 'select') return []
     const seen = new Set<string>()
     for (const r of rows) {
+      const many = col.getFilterValues?.(r)
+      if (many) {
+        if (many.length) many.forEach((x) => seen.add(x))
+        else seen.add(EMPTY_LABEL)
+        continue
+      }
       const v = filterValue(col, r)
       seen.add(v === null ? EMPTY_LABEL : String(v))
     }

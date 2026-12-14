@@ -20,6 +20,7 @@ Every claim cites code. If the code changes, the brief changes in the same commi
 | Workflow rules | [workflow-rules.md](workflow-rules.md) |
 | Record engine: custom objects, fields, records, table view | [record-engine.md](record-engine.md) |
 | Lead search by phone/email, per-field lead filters | [lead-search-filters.md](lead-search-filters.md) |
+| Lead tags, deal-details edit button | [lead-tags.md](lead-tags.md) |
 
 ## Phase 1 changes (stability and security)
 

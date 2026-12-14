@@ -2,7 +2,7 @@
 
 import { useDroppable } from '@dnd-kit/core'
 import { LeadCard } from './LeadCard'
-import type { Lead, BoardColumnKey } from '@/lib/types'
+import type { Lead, BoardColumnKey, LeadTag } from '@/lib/types'
 import type { BoardColumn } from '@/lib/hooks/usePipelineConfig'
 import { formatCurrency, cn } from '@/lib/utils'
 
@@ -12,9 +12,10 @@ interface KanbanColumnProps {
   onCardClick: (lead: Lead) => void
   moveTargets: BoardColumn[]
   onMove: (lead: Lead, target: BoardColumnKey) => void
+  onTagsChange?: (lead: Lead, tags: LeadTag[]) => void
 }
 
-export function KanbanColumn({ column, leads, onCardClick, moveTargets, onMove }: KanbanColumnProps) {
+export function KanbanColumn({ column, leads, onCardClick, moveTargets, onMove, onTagsChange }: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: `column-${column.key}`,
     data: { type: 'column', columnKey: column.key },
@@ -53,7 +54,7 @@ export function KanbanColumn({ column, leads, onCardClick, moveTargets, onMove }
           </div>
         ) : (
           leads.map((lead) => (
-            <LeadCard key={lead.id} lead={lead} onClick={onCardClick} moveTargets={moveTargets} onMove={onMove} />
+            <LeadCard key={lead.id} lead={lead} onClick={onCardClick} moveTargets={moveTargets} onMove={onMove} onTagsChange={onTagsChange} />
           ))
         )}
       </div>

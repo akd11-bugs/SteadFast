@@ -2,7 +2,8 @@
 
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import type { Lead, BoardColumnKey } from '@/lib/types'
+import type { Lead, BoardColumnKey, LeadTag } from '@/lib/types'
+import { TagPicker, TagChip } from '@/components/leads/TagPicker'
 import { SOURCE_LABELS, boardColumnFor } from '@/lib/types'
 import type { BoardColumn } from '@/lib/boardColumns'
 import { formatCurrency, formatRelative, cn } from '@/lib/utils'
@@ -21,6 +22,7 @@ interface LeadCardProps {
   isDragging?: boolean
   moveTargets?: BoardColumn[]
   onMove?: (lead: Lead, target: BoardColumnKey) => void
+  onTagsChange?: (lead: Lead, tags: LeadTag[]) => void
 }
 
 // Keeps a tap/click/keypress inside the move menu from reaching the card's
@@ -28,7 +30,7 @@ interface LeadCardProps {
 // bubble through this wrapper, so the menu items are covered too.
 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 
-export function LeadCard({ lead, onClick, isDragging, moveTargets, onMove }: LeadCardProps) {
+export function LeadCard({ lead, onClick, isDragging, moveTargets, onMove, onTagsChange }: LeadCardProps) {
   const sortable = useSortable({ id: lead.id })
   const style = isDragging
     ? { opacity: 1 }
@@ -67,6 +69,15 @@ export function LeadCard({ lead, onClick, isDragging, moveTargets, onMove }: Lea
             {lead.industry || 'Industry not set'}
             {lead.person?.name && <span> · {lead.person.name}</span>}
           </p>
+          {(onTagsChange && !isDragging) ? (
+            <div className="mt-1.5" onClick={stop} onMouseDown={stop} onTouchStart={stop} onPointerDown={stop} onKeyDown={stop}>
+              <TagPicker compact leadId={lead.id} tags={lead.tags ?? []} onChange={(tags) => onTagsChange(lead, tags)} />
+            </div>
+          ) : (lead.tags?.length ?? 0) > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {lead.tags!.map((t) => <TagChip key={t.id} tag={t} small />)}
+            </div>
+          )}
           <div className="mt-2 flex items-center gap-1.5 flex-wrap">
             <span className="inline-flex items-center rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium">
               {SOURCE_LABELS[lead.source as keyof typeof SOURCE_LABELS] ?? lead.source}

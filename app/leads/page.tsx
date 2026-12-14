@@ -70,7 +70,7 @@ export default async function LeadsPage({
       ...stageWhere,
     },
     orderBy: { updatedAt: 'desc' },
-    include: { company: true, person: true },
+    include: { company: true, person: true, tags: { select: { id: true, name: true, color: true }, orderBy: { name: 'asc' } } },
   })
 
   const admin = isAdmin(user)

@@ -12,6 +12,7 @@ import { EmailSettingsCard } from '@/components/settings/EmailSettingsCard'
 import { SetPasswordCard } from '@/components/settings/SetPasswordCard'
 import { OrgEmailSettingsCard } from '@/components/settings/OrgEmailSettingsCard'
 import { DailyReportCard } from '@/components/settings/DailyReportCard'
+import { TagsCard } from '@/components/settings/TagsCard'
 import { OrgSheetConnectorCard } from '@/components/settings/OrgSheetConnectorCard'
 import { LeadIntakeFormsCard } from '@/components/settings/LeadIntakeFormsCard'
 import { AgentApiKeyCard } from '@/components/settings/AgentApiKeyCard'
@@ -125,6 +126,7 @@ export function SettingsTabs({
             />
             <PendingSubStatusCard initialSubStatuses={pendingSubStatusDefs} />
             <CustomFieldsCard initialFields={fieldDefs} />
+            <TagsCard />
           </>
         ) : (
           <Card>

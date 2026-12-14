@@ -14,11 +14,13 @@ export function CustomFieldsSection({
   values,
   onChange,
   disabled,
+  readOnly,
 }: {
   fields: LeadFieldOption[]
   values: Record<string, unknown>
   onChange: (key: string, value: unknown) => void
   disabled?: boolean
+  readOnly?: boolean
 }) {
   if (fields.length === 0) return null
 
@@ -32,7 +34,11 @@ export function CustomFieldsSection({
               {f.label}
               {f.required && <span className="text-rose-500"> *</span>}
             </Label>
-            {f.type === 'select' ? (
+            {readOnly ? (
+              <p className="flex min-h-8 items-center text-sm">
+                {values[f.key] != null && values[f.key] !== '' ? String(values[f.key]) : <span className="text-muted-foreground">Not set</span>}
+              </p>
+            ) : f.type === 'select' ? (
               <Select
                 value={values[f.key] != null ? String(values[f.key]) : undefined}
                 onValueChange={(v) => onChange(f.key, v)}

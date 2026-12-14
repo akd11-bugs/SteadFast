@@ -30,6 +30,10 @@ export function matchesFilter<T>(row: T, col: TableColumn<T>, f: ColumnFilter): 
     case 'contains':
       return v !== null && String(v).toLowerCase().includes(f.value.trim().toLowerCase())
     case 'in':
+      if (f.values.length && col.getFilterValues) {
+        const vals = col.getFilterValues(row)
+        return vals.length ? vals.some((x) => f.values.includes(x)) : f.values.includes(EMPTY_LABEL)
+      }
       // EMPTY_LABEL in the list picks leads with no value.
       return f.values.length === 0 || f.values.includes(v === null ? EMPTY_LABEL : String(v))
     case 'between': {

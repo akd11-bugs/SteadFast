@@ -157,6 +157,7 @@ export function KanbanBoard({ initialLeads }: KanbanBoardProps) {
                     onCardClick={setDetailLead}
                     moveTargets={columns}
                     onMove={openMove}
+                    onTagsChange={(lead, tags) => setLeads((prev) => prev.map((l) => (l.id === lead.id ? { ...l, tags } : l)))}
                   />
                 </SortableContext>
               )

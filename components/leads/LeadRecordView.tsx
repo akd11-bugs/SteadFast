@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
@@ -48,7 +48,8 @@ import { EmailComposer } from './EmailComposer'
 import { LeadTasksTab } from './LeadTasksTab'
 import { StageChangeDialog } from './StageChangeDialog'
 import { PipelineProgressBar } from './PipelineProgressBar'
-import { CustomFieldsSection } from './CustomFieldsSection'
+import { LeadOverviewFields } from './LeadOverviewFields'
+import { TagPicker } from './TagPicker'
 import { HighlightsGrid, type Highlight } from '@/components/shared/HighlightsGrid'
 import { usePipelineConfig, useLeadFieldDefinitions } from '@/lib/hooks/usePipelineConfig'
 import { suggestStage } from '@/lib/aiExtraction'
@@ -131,13 +132,13 @@ export function LeadRecordView({
   const { columns, onboardingSteps, pendingSubStatuses } = usePipelineConfig()
   const onboardingStepLabels = Object.fromEntries(onboardingSteps.map((s) => [s.key, s.label]))
   const { fields: customFieldDefs } = useLeadFieldDefinitions()
-  const [customFieldValues, setCustomFieldValues] = useState<Record<string, unknown>>(() => {
+  const customFieldValues = useMemo<Record<string, unknown>>(() => {
     try {
-      return initialLead.customFieldsJson ? JSON.parse(initialLead.customFieldsJson) : {}
+      return lead.customFieldsJson ? JSON.parse(lead.customFieldsJson) : {}
     } catch {
       return {}
     }
-  })
+  }, [lead.customFieldsJson])
   const [companyDetail, setCompanyDetail] = useState<CompanyDetail | null>(null)
 
   useEffect(() => {
@@ -180,13 +181,6 @@ export function LeadRecordView({
     } finally {
       setSaving(false)
     }
-  }
-
-  async function patchCustomField(key: string, value: unknown) {
-    const previous = customFieldValues[key]
-    setCustomFieldValues((prev) => ({ ...prev, [key]: value }))
-    const ok = await patchLead({ customFields: { [key]: value } } as unknown as Partial<Lead>)
-    if (!ok) setCustomFieldValues((prev) => ({ ...prev, [key]: previous }))
   }
 
   async function addActivity() {
@@ -312,6 +306,17 @@ export function LeadRecordView({
       )}
 
       <HighlightsGrid items={highlights} />
+      <div className="mb-3">
+        <TagPicker
+          leadId={lead.id}
+          tags={lead.tags ?? []}
+          onChange={(tags) => {
+            const updated = { ...lead, tags }
+            setLead(updated)
+            onLeadChange?.(updated)
+          }}
+        />
+      </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
@@ -330,63 +335,17 @@ export function LeadRecordView({
               assignedOpsName={lead.assignedOpsName}
             />
           </div>
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <Field label="Email">
-              <Input
-                type="email"
-                defaultValue={lead.email}
-                className="h-8"
-                onBlur={(e) => {
-                  if (e.target.value !== lead.email) patchLead({ email: e.target.value })
-                }}
-                disabled={saving}
-              />
-            </Field>
-            <Field label="Phone">
-              <Input
-                type="tel"
-                defaultValue={lead.phone ?? ''}
-                className="h-8"
-                placeholder="Phone number"
-                onBlur={(e) => {
-                  if (e.target.value !== (lead.phone ?? '')) patchLead({ phone: e.target.value || null })
-                }}
-                disabled={saving}
-              />
-            </Field>
-            <Field label="POC (optional)">
-              <Input
-                defaultValue={lead.person?.name ?? ''}
-                className="h-8"
-                placeholder="Point of contact"
-                onBlur={(e) => {
-                  if (e.target.value !== (lead.person?.name ?? '')) patchLead({ poc: e.target.value || null } as unknown as Partial<Lead>)
-                }}
-                disabled={saving}
-              />
-            </Field>
-            <Field label="Website">
-              <Input
-                defaultValue={lead.website ?? ''}
-                className="h-8"
-                placeholder="https://…"
-                onBlur={(e) => {
-                  if (e.target.value !== (lead.website ?? '')) patchLead({ website: e.target.value || null })
-                }}
-                disabled={saving}
-              />
-            </Field>
-            <Field label="Industry">
-              <Input
-                defaultValue={lead.industry ?? ''}
-                className="h-8"
-                placeholder="Fashion, Apparel, F&B…"
-                onBlur={(e) => {
-                  if (e.target.value !== (lead.industry ?? '')) patchLead({ industry: e.target.value || null })
-                }}
-                disabled={saving}
-              />
-            </Field>
+          <LeadOverviewFields
+            key={lead.id}
+            lead={lead}
+            columns={columns}
+            saving={saving}
+            customFieldDefs={customFieldDefs}
+            customFieldValues={customFieldValues}
+            onSave={(patch) => patchLead(patch as Partial<Lead>)}
+            onStageSelect={(key, label) => setStageChangeTarget({ key, label })}
+            readOnlyFields={
+              <>
             {lead.person && (lead.person.linkedinUrl || JSON.parse(lead.person.otherLinksJson || '[]').length > 0) && (
               <>
                 <Field label="LinkedIn">
@@ -424,61 +383,6 @@ export function LeadRecordView({
                 </Field>
               </>
             )}
-            <Field label="Business type">
-              <Select
-                value={lead.businessType ?? 'unset'}
-                onValueChange={(v) => patchLead({ businessType: v === 'unset' ? null : (v as BusinessType) })}
-                disabled={saving}
-              >
-                <SelectTrigger className="h-8">
-                  <SelectValue placeholder="Not set" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="unset">Not set</SelectItem>
-                  {BUSINESS_TYPES.map((b) => (
-                    <SelectItem key={b} value={b}>
-                      {BUSINESS_TYPE_LABELS[b]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field label="Stage">
-              <Select
-                value={boardColumnFor(lead)}
-                onValueChange={(v) => {
-                  if (v === boardColumnFor(lead)) return
-                  const label = columns.find((c) => c.key === v)?.label ?? v
-                  setStageChangeTarget({ key: v, label })
-                }}
-                disabled={saving}
-              >
-                <SelectTrigger className="h-8">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {columns.map((c) => (
-                    <SelectItem key={c.key} value={c.key}>
-                      {c.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field label="Source">
-              <Select value={lead.source} onValueChange={(v) => patchLead({ source: v as LeadSource })} disabled={saving}>
-                <SelectTrigger className="h-8">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SOURCES.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {SOURCE_LABELS[s]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
             {lead.intakeFormName && (
               <Field label="Via form">
                 <Link href="/settings" className="text-sm text-muted-foreground hover:text-foreground hover:underline">
@@ -486,77 +390,6 @@ export function LeadRecordView({
                 </Link>
               </Field>
             )}
-            <Field label="Type">
-              <Select value={lead.type} onValueChange={(v) => patchLead({ type: v as LeadType })} disabled={saving}>
-                <SelectTrigger className="h-8">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {LEAD_TYPES.map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {LEAD_TYPE_LABELS[t]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field label="Quality">
-              <Select value={lead.quality} onValueChange={(v) => patchLead({ quality: v as QualityLevel })} disabled={saving}>
-                <SelectTrigger className="h-8">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {QUALITY_LEVELS.map((q) => (
-                    <SelectItem key={q} value={q}>
-                      {QUALITY_LABELS[q]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field label="Effort">
-              <Select value={lead.effort} onValueChange={(v) => patchLead({ effort: v as QualityLevel })} disabled={saving}>
-                <SelectTrigger className="h-8">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {QUALITY_LEVELS.map((q) => (
-                    <SelectItem key={q} value={q}>
-                      {QUALITY_LABELS[q]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field label="Est. Volume (₹)">
-              <Input
-                type="number"
-                defaultValue={lead.estimatedVolume}
-                className="h-8"
-                onBlur={(e) => {
-                  const v = Number(e.target.value)
-                  if (v !== lead.estimatedVolume) patchLead({ estimatedVolume: v })
-                }}
-                disabled={saving}
-              />
-            </Field>
-            <Field label="Owner">
-              {/* Read-only: free text drifted from the real owner. Admins reassign from the Leads list. */}
-              <p className="h-8 flex items-center text-sm" title="Admins can reassign from the Leads list">
-                {lead.ownerName}
-              </p>
-            </Field>
-            <Field label="Expected close date">
-              <Input
-                type="date"
-                defaultValue={lead.expectedCloseDate ? String(lead.expectedCloseDate).slice(0, 10) : ''}
-                className="h-8"
-                onBlur={(e) => {
-                  patchLead({ expectedCloseDate: e.target.value ? new Date(e.target.value).toISOString() : null })
-                }}
-                disabled={saving}
-              />
-            </Field>
             <Field label="Onboarding">
               {lead.stage !== 'onboarding' ? (
                 <span className="text-xs text-muted-foreground">
@@ -576,45 +409,9 @@ export function LeadRecordView({
                 </div>
               )}
             </Field>
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <Label>Pain points</Label>
-              <Textarea
-                rows={3}
-                placeholder="What's hurting them today?"
-                defaultValue={lead.painPoints}
-                onBlur={(e) => {
-                  if (e.target.value !== lead.painPoints) patchLead({ painPoints: e.target.value })
-                }}
-                disabled={saving}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>What they want</Label>
-              <Textarea
-                rows={3}
-                placeholder="What are they actually asking for?"
-                defaultValue={lead.whatTheyWant}
-                onBlur={(e) => {
-                  if (e.target.value !== lead.whatTheyWant) patchLead({ whatTheyWant: e.target.value })
-                }}
-                disabled={saving}
-              />
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Notes</Label>
-            <Textarea
-              rows={4}
-              defaultValue={lead.notes}
-              onBlur={(e) => {
-                if (e.target.value !== lead.notes) patchLead({ notes: e.target.value })
-              }}
-              disabled={saving}
-            />
-          </div>
-          <CustomFieldsSection fields={customFieldDefs} values={customFieldValues} onChange={patchCustomField} disabled={saving} />
+              </>
+            }
+          />
         </TabsContent>
 
         <TabsContent value="activities" className="pt-2 space-y-4">

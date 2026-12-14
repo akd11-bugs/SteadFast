@@ -327,6 +327,19 @@ model Person {
   @@index([orgId, name])
 }
 
+// Org-defined labels on leads (partner, reseller, which organisation a deal
+// came through…). Any member can create and attach one; admins rename/delete.
+model Tag {
+  id        String   @id @default(cuid())
+  orgId     String
+  name      String
+  color     String   @default("#64748b")
+  createdAt DateTime @default(now())
+  leads     Lead[]
+
+  @@unique([orgId, name])
+}
+
 model Lead {
   id              String       @id @default(cuid())
   orgId           String
@@ -369,6 +382,7 @@ model Lead {
   skillRuns       SkillRun[]
   tasks           Task[]
   jobRunIssues    JobRunIssue[]
+  tags            Tag[]
 
   @@index([orgId])
   @@index([stage, position])

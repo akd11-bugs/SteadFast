@@ -57,6 +57,12 @@ export interface LeadPerson {
   otherLinksJson: string
 }
 
+export interface LeadTag {
+  id: string
+  name: string
+  color: string
+}
+
 export interface Lead {
   id: string
   companyId: string
@@ -89,6 +95,7 @@ export interface Lead {
   whatTheyWant: string
   notes: string
   customFieldsJson?: string
+  tags?: LeadTag[]
   position: number
   createdAt: Date | string
   updatedAt: Date | string

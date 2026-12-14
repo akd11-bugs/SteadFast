@@ -59,6 +59,8 @@ vi.mock('@/components/skills/SkillRunner', () => ({ SkillRunner: () => null }))
 const ORG = 'org-a'
 
 const leadsRoute = await import('@/app/api/leads/[id]/route')
+const tagsRoute = await import('@/app/api/tags/route')
+const tagRoute = await import('@/app/api/tags/[id]/route')
 const activitiesRoute = await import('@/app/api/activities/route')
 const viewsIdRoute = await import('@/app/api/views/[id]/route')
 const viewsRoute = await import('@/app/api/views/route')
@@ -529,5 +531,39 @@ describe('PUT /api/settings/daily-report', () => {
       where: { id: 'org-a' },
       data: { dailyReportEnabled: false, dailyReportRecipients: ['ceo@acme.in'] },
     })
+  })
+})
+
+describe('tags', () => {
+  const json = (url: string, method: string, body: unknown) =>
+    new Request(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+  it("lists and creates only in the caller's org", async () => {
+    session.user = asUser()
+    await tagsRoute.GET()
+    expect(calls.find((c) => c.model === 'tag' && c.op === 'findMany')!.args.where).toEqual({ orgId: 'org-a' })
+    await tagsRoute.POST(json('http://test/api/tags', 'POST', { name: 'Partner', orgId: 'org-b' }))
+    expect(calls.find((c) => c.model === 'tag' && c.op === 'create')!.args.data).toEqual({ orgId: 'org-a', name: 'Partner' })
+  })
+
+  it('rename and delete are admin only and scoped to the caller org', async () => {
+    session.user = asUser()
+    expect((await tagRoute.PATCH(json('http://test/api/tags/t1', 'PATCH', { name: 'X' }), params('t1'))).status).toBe(403)
+    session.user = asUser({ id: 'u-admin', role: 'admin' })
+    expect((await tagRoute.PATCH(json('http://test/api/tags/t1', 'PATCH', { name: 'X' }), params('t1'))).status).toBe(404)
+    expect(calls.find((c) => c.model === 'tag' && c.op === 'findFirst')!.args.where).toEqual({ id: 't1', orgId: 'org-a' })
+    results.set('tag.deleteMany', { count: 0 })
+    expect((await tagRoute.DELETE(new Request('http://test/api/tags/t1'), params('t1'))).status).toBe(404)
+    expect(calls.find((c) => c.model === 'tag' && c.op === 'deleteMany')!.args.where).toEqual({ id: 't1', orgId: 'org-a' })
+  })
+
+  it("only attaches tags from the lead's own org", async () => {
+    session.user = asUser({ id: 'u-admin', role: 'admin' })
+    results.set('lead.findFirst', { orgId: 'org-a', stage: 'new', customFieldsJson: '{}' })
+    results.set('tag.count', 1)
+    const res = await leadsRoute.PATCH(json('http://test/api/leads/l1', 'PATCH', { tagIds: ['t-own', 't-other'] }), params('l1'))
+    expect(res.status).toBe(400)
+    expect(calls.find((c) => c.model === 'tag' && c.op === 'count')!.args.where).toEqual({ id: { in: ['t-own', 't-other'] }, orgId: 'org-a' })
+    expect(calls.some((c) => c.model === 'lead' && c.op === 'update')).toBe(false)
   })
 })

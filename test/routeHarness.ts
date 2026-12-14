@@ -77,6 +77,7 @@ export const prismaStub = {
   skillRun: model('skillRun'),
   jobRunIssue: model('jobRunIssue'),
   dashboard: model('dashboard'),
+  tag: model('tag'),
   // Raw SQL is recorded as { sql, values } so tests can assert bound params.
   $queryRaw: raw('$queryRaw', []),
   $executeRaw: raw('$executeRaw', 0),

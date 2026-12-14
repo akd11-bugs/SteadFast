@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { requireApiUser, leadScope } from '@/lib/session'
 import { validateLeadFields, ONBOARDING_SUB_STAGE_LABELS } from '@/lib/types'
+import { parseTagIds } from '@/lib/tags'
 import { readJsonBody } from '@/lib/http'
 import { applyStageChange, resolveOpsAssignment } from '@/lib/leadStage'
 import { mergeCustomFields } from '@/lib/leadCustomFields'
@@ -21,6 +22,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       skillRuns: { orderBy: { createdAt: 'desc' }, take: 20 },
       company: true,
       person: true,
+      tags: { select: { id: true, name: true, color: true }, orderBy: { name: 'asc' } },
     },
   })
   if (!lead) return NextResponse.json({ error: 'Not found' }, { status: 404 })
@@ -147,6 +149,17 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
   }
 
+  // Tags are replaced as a whole list; every id must be a tag of this lead's
+  // org, so another org's tag id can't be attached.
+  let tagIds: string[] | undefined
+  if (body.tagIds !== undefined) {
+    const ids = parseTagIds(body.tagIds)
+    if (typeof ids === 'string') return NextResponse.json({ error: ids }, { status: 400 })
+    const found = ids.length ? await prisma.tag.count({ where: { id: { in: ids }, orgId: existing.orgId } }) : 0
+    if (found !== ids.length) return NextResponse.json({ error: 'Unknown tag' }, { status: 400 })
+    tagIds = ids
+  }
+
   // Renaming the company a lead belongs to, or re-pointing it at a different
   // company entirely, both resolve through the same find-or-create helper
   // every other company entry point uses (app/api/leads/route.ts, bulk
@@ -184,6 +197,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     where: { id },
     data: {
       ...(customFieldsJson !== undefined && { customFieldsJson }),
+      ...(tagIds !== undefined && { tags: { set: tagIds.map((tagId) => ({ id: tagId })) } }),
       ...(nextPersonId !== undefined && { personId: nextPersonId }),
       ...(nextCompanyId !== undefined && { companyId: nextCompanyId }),
       ...(body.email !== undefined && { email: body.email }),
@@ -209,7 +223,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       ...(body.position !== undefined && { position: Number(body.position) }),
       ...(nextSubStage !== undefined && nextSubStage !== existing.onboardingSubStage && { lastActivityAt: new Date() }),
     },
-    include: { company: true, person: true },
+    include: { company: true, person: true, tags: { select: { id: true, name: true, color: true }, orderBy: { name: 'asc' } } },
   })
 
   return NextResponse.json({ lead })

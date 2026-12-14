@@ -15,7 +15,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const leads = await prisma.lead.findMany({
     where: { ...leadScope(user), ...pipelineWhere(user.orgId, current.id) },
     orderBy: [{ stage: 'asc' }, { position: 'asc' }],
-    include: { company: true, person: true, tags: { select: { id: true, name: true, color: true }, orderBy: { name: 'asc' } } },
+    include: { company: true, person: true },
   })
   return (
     <div className="space-y-4">

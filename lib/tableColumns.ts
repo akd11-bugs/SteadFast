@@ -29,9 +29,6 @@ export interface TableColumn<TRow> {
   // What filters compare (lib/leadColumnFilters.ts). Dates give YYYY-MM-DD so
   // ranges compare as strings; unset means "the displayed text".
   getFilterValue?: (row: TRow) => string | null
-  // Multi-valued 'select' columns (tags): a pick-any-of filter matches when
-  // any one of these is picked.
-  getFilterValues?: (row: TRow) => string[]
 }
 
 // A stored timestamp as the India calendar day it falls on (YYYY-MM-DD).
@@ -75,13 +72,6 @@ export function getLeadColumns(customFieldDefs: LeadFieldOption[], columnLabels:
     },
     { key: 'industry', label: 'Industry', type: 'text', getValue: (l) => l.industry ?? '—' },
     { key: 'pipeline', label: 'Pipeline', type: 'select', getValue: (l) => l.pipelineName ?? '—' },
-    {
-      key: 'tags',
-      label: 'Tags',
-      type: 'select',
-      getValue: (l) => (l.tags?.length ? l.tags.map((t) => t.name).join(', ') : '—'),
-      getFilterValues: (l) => l.tags?.map((t) => t.name) ?? [],
-    },
     {
       key: 'estimatedVolume',
       label: 'Est. Volume',

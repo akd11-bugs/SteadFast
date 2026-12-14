@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { requireApiUser, leadScope } from '@/lib/session'
 import { validateLeadFields, ONBOARDING_SUB_STAGE_LABELS } from '@/lib/types'
-import { parseTagIds } from '@/lib/tags'
 import { resolvePipelineId } from '@/lib/pipelines'
 import { readJsonBody } from '@/lib/http'
 import { applyStageChange, resolveOpsAssignment } from '@/lib/leadStage'
@@ -23,7 +22,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       skillRuns: { orderBy: { createdAt: 'desc' }, take: 20 },
       company: true,
       person: true,
-      tags: { select: { id: true, name: true, color: true }, orderBy: { name: 'asc' } },
     },
   })
   if (!lead) return NextResponse.json({ error: 'Not found' }, { status: 404 })
@@ -150,17 +148,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
   }
 
-  // Tags are replaced as a whole list; every id must be a tag of this lead's
-  // org, so another org's tag id can't be attached.
-  let tagIds: string[] | undefined
-  if (body.tagIds !== undefined) {
-    const ids = parseTagIds(body.tagIds)
-    if (typeof ids === 'string') return NextResponse.json({ error: ids }, { status: 400 })
-    const found = ids.length ? await prisma.tag.count({ where: { id: { in: ids }, orgId: existing.orgId } }) : 0
-    if (found !== ids.length) return NextResponse.json({ error: 'Unknown tag' }, { status: 400 })
-    tagIds = ids
-  }
-
   let pipelineId: string | null | undefined
   if (body.pipelineId !== undefined) {
     const resolved = await resolvePipelineId(existing.orgId, body.pipelineId)
@@ -206,7 +193,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     data: {
       ...(customFieldsJson !== undefined && { customFieldsJson }),
       ...(pipelineId !== undefined && { pipelineId }),
-      ...(tagIds !== undefined && { tags: { set: tagIds.map((tagId) => ({ id: tagId })) } }),
       ...(nextPersonId !== undefined && { personId: nextPersonId }),
       ...(nextCompanyId !== undefined && { companyId: nextCompanyId }),
       ...(body.email !== undefined && { email: body.email }),
@@ -232,7 +218,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       ...(body.position !== undefined && { position: Number(body.position) }),
       ...(nextSubStage !== undefined && nextSubStage !== existing.onboardingSubStage && { lastActivityAt: new Date() }),
     },
-    include: { company: true, person: true, tags: { select: { id: true, name: true, color: true }, orderBy: { name: 'asc' } } },
+    include: { company: true, person: true },
   })
 
   return NextResponse.json({ lead })

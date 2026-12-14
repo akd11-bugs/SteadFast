@@ -49,7 +49,7 @@ import { LeadTasksTab } from './LeadTasksTab'
 import { StageChangeDialog } from './StageChangeDialog'
 import { PipelineProgressBar } from './PipelineProgressBar'
 import { LeadOverviewFields } from './LeadOverviewFields'
-import { TagPicker } from './TagPicker'
+import { LeadTags } from './LeadTags'
 import { HighlightsGrid, type Highlight } from '@/components/shared/HighlightsGrid'
 import { usePipelineConfig, useLeadFieldDefinitions, usePipelines } from '@/lib/hooks/usePipelineConfig'
 import { suggestStage } from '@/lib/aiExtraction'
@@ -308,14 +308,12 @@ export function LeadRecordView({
 
       <HighlightsGrid items={highlights} />
       <div className="mb-3">
-        <TagPicker
-          leadId={lead.id}
-          tags={lead.tags ?? []}
-          onChange={(tags) => {
-            const updated = { ...lead, tags }
-            setLead(updated)
-            onLeadChange?.(updated)
-          }}
+        <LeadTags
+          lead={lead}
+          fields={customFieldDefs}
+          columns={columns}
+          onStageSelect={(key, label) => setStageChangeTarget({ key, label })}
+          onPatch={(patch) => patchLead(patch as Partial<Lead>)}
         />
       </div>
 
@@ -339,13 +337,11 @@ export function LeadRecordView({
           <LeadOverviewFields
             key={lead.id}
             lead={lead}
-            columns={columns}
             saving={saving}
             customFieldDefs={customFieldDefs}
             customFieldValues={customFieldValues}
             pipelines={pipelines}
             onSave={(patch) => patchLead(patch as Partial<Lead>)}
-            onStageSelect={(key, label) => setStageChangeTarget({ key, label })}
             readOnlyFields={
               <>
             {lead.person && (lead.person.linkedinUrl || JSON.parse(lead.person.otherLinksJson || '[]').length > 0) && (

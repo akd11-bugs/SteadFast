@@ -23,7 +23,6 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
       skillRuns: { orderBy: { createdAt: 'desc' }, take: 30 },
       company: true,
       person: true,
-      tags: { select: { id: true, name: true, color: true }, orderBy: { name: 'asc' } },
     },
   })
   if (!lead) notFound()

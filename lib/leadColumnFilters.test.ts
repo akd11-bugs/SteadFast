@@ -30,21 +30,6 @@ describe('lead column filters', () => {
     expect(names([{ key: 'name', op: 'contains', value: 'ET' }])).toEqual(['Beta'])
   })
 
-  it('tag filter matches leads with any picked tag, or none', () => {
-    const tagged = [
-      { name: 'A', tags: ['Partner', 'Reseller'] },
-      { name: 'B', tags: ['Reseller'] },
-      { name: 'C', tags: [] as string[] },
-    ]
-    const tagCols: TableColumn<(typeof tagged)[number]>[] = [
-      { key: 'tags', label: 'Tags', type: 'select', getValue: (r) => r.tags.join(', ') || '—', getFilterValues: (r) => r.tags },
-    ]
-    const pick = (values: string[]) => applyFilters(tagged, tagCols, [{ key: 'tags', op: 'in', values }]).map((r) => r.name)
-    expect(pick(['Partner'])).toEqual(['A'])
-    expect(pick(['Reseller'])).toEqual(['A', 'B'])
-    expect(pick(['—'])).toEqual(['C'])
-  })
-
   it('ignores filters on fields that no longer exist', () => {
     expect(names([{ key: 'custom:gone', op: 'contains', value: 'x' }])).toEqual(['Acme', 'Beta', 'Gamma'])
   })

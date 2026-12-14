@@ -20,7 +20,9 @@ interface FieldRow {
 
 type FieldType = FieldRow['type']
 
+// Dropdowns are managed as tags (TagsCard); this card only adds the other types.
 const TYPE_LABELS: Record<FieldType, string> = { text: 'Text', number: 'Number', date: 'Date', select: 'Dropdown' }
+const ADDABLE: FieldType[] = ['text', 'number', 'date']
 
 // Fully admin-owned — unlike pipeline stages/steps, no business logic
 // anywhere depends on a custom field, so there's no "core/locked" row here.
@@ -28,16 +30,11 @@ export function CustomFieldsCard({ initialFields }: { initialFields: FieldRow[] 
   const [fields, setFields] = useState(initialFields)
   const [label, setLabel] = useState('')
   const [type, setType] = useState<FieldType>('text')
-  const [optionsText, setOptionsText] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   async function addField() {
     if (!label.trim()) return
-    if (type === 'select' && !optionsText.trim()) {
-      setError('Enter at least one option (comma-separated)')
-      return
-    }
     setSaving(true)
     setError(null)
     try {
@@ -47,7 +44,6 @@ export function CustomFieldsCard({ initialFields }: { initialFields: FieldRow[] 
         body: JSON.stringify({
           label: label.trim(),
           type,
-          options: type === 'select' ? optionsText.split(',').map((o) => o.trim()).filter(Boolean) : undefined,
         }),
       })
       const data = await res.json()
@@ -57,7 +53,6 @@ export function CustomFieldsCard({ initialFields }: { initialFields: FieldRow[] 
       }
       setFields((prev) => [...prev, data.field])
       setLabel('')
-      setOptionsText('')
     } finally {
       setSaving(false)
     }
@@ -116,7 +111,7 @@ export function CustomFieldsCard({ initialFields }: { initialFields: FieldRow[] 
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(Object.keys(TYPE_LABELS) as FieldType[]).map((t) => (
+                  {ADDABLE.map((t) => (
                     <SelectItem key={t} value={t}>
                       {TYPE_LABELS[t]}
                     </SelectItem>
@@ -125,12 +120,6 @@ export function CustomFieldsCard({ initialFields }: { initialFields: FieldRow[] 
               </Select>
             </div>
           </div>
-          {type === 'select' && (
-            <div className="space-y-1">
-              <Label className="text-xs">Options (comma-separated)</Label>
-              <Input className="h-8" value={optionsText} onChange={(e) => setOptionsText(e.target.value)} placeholder="Gold, Silver, Bronze" />
-            </div>
-          )}
           {error && <p className="text-xs text-rose-600">{error}</p>}
           <div className="flex justify-end">
             <Button size="sm" onClick={addField} disabled={saving || !label.trim()}>

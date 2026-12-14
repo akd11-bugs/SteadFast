@@ -125,8 +125,8 @@ export function SettingsTabs({
               initialSteps={stepDefs.map((s) => ({ id: s.id, key: s.key, label: s.label, isCore: s.isCore }))}
             />
             <PendingSubStatusCard initialSubStatuses={pendingSubStatusDefs} />
-            <CustomFieldsCard initialFields={fieldDefs} />
-            <TagsCard />
+            <TagsCard initialFields={fieldDefs.filter((f) => f.type === 'select')} />
+            <CustomFieldsCard initialFields={fieldDefs.filter((f) => f.type !== 'select')} />
           </>
         ) : (
           <Card>

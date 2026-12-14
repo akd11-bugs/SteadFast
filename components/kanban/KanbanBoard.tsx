@@ -21,7 +21,7 @@ import { LeadDetailDialog } from '@/components/leads/LeadDetailDialog'
 import { StageChangeDialog } from '@/components/leads/StageChangeDialog'
 import type { Lead, BoardColumnKey } from '@/lib/types'
 import { boardColumnFor } from '@/lib/types'
-import { usePipelineConfig } from '@/lib/hooks/usePipelineConfig'
+import { usePipelineConfig, useLeadFieldDefinitions } from '@/lib/hooks/usePipelineConfig'
 import { Loader2, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 
@@ -38,8 +38,26 @@ export function KanbanBoard({ initialLeads, pipelineTargets }: KanbanBoardProps)
   const [detailLead, setDetailLead] = useState<Lead | null>(null)
   const [stageChange, setStageChange] = useState<{ leadId: string; target: BoardColumnKey; targetLabel: string } | null>(null)
   const { columns, pendingSubStatuses, loading: columnsLoading } = usePipelineConfig()
+  const { fields: tagFields } = useLeadFieldDefinitions()
   const [search, setSearch] = useState('')
   const [boardError, setBoardError] = useState<string | null>(null)
+
+  // A tag change from a card: saved straight away, card updated from the reply.
+  async function patchLead(lead: Lead, patch: Record<string, unknown>): Promise<boolean> {
+    setBoardError(null)
+    const res = await fetch(`/api/leads/${lead.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(patch),
+    }).catch(() => null)
+    const d = await res?.json().catch(() => null)
+    if (!res?.ok || !d?.lead) {
+      setBoardError(`Saving ${lead.company.name} failed: ${d?.error ?? 'check your connection'}`)
+      return false
+    }
+    applyUpdatedLead(d.lead)
+    return true
+  }
 
   // Moving to another pipeline takes the card off this board once saved.
   async function movePipeline(lead: Lead, pipelineId: string) {
@@ -180,7 +198,8 @@ export function KanbanBoard({ initialLeads, pipelineTargets }: KanbanBoardProps)
                     onMove={openMove}
                     pipelineTargets={pipelineTargets}
                     onMovePipeline={movePipeline}
-                    onTagsChange={(lead, tags) => setLeads((prev) => prev.map((l) => (l.id === lead.id ? { ...l, tags } : l)))}
+                    tagFields={tagFields}
+                    onPatch={patchLead}
                   />
                 </SortableContext>
               )

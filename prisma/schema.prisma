@@ -340,19 +340,6 @@ model Pipeline {
   @@index([orgId])
 }
 
-// Org-defined labels on leads (partner, reseller, which organisation a deal
-// came through…). Any member can create and attach one; admins rename/delete.
-model Tag {
-  id        String   @id @default(cuid())
-  orgId     String
-  name      String
-  color     String   @default("#64748b")
-  createdAt DateTime @default(now())
-  leads     Lead[]
-
-  @@unique([orgId, name])
-}
-
 model Lead {
   id              String       @id @default(cuid())
   orgId           String
@@ -395,7 +382,6 @@ model Lead {
   skillRuns       SkillRun[]
   tasks           Task[]
   jobRunIssues    JobRunIssue[]
-  tags            Tag[]
   pipelineId      String?      // null = the org's default pipeline (lib/pipelines.ts)
   pipeline        Pipeline?    @relation(fields: [pipelineId], references: [id], onDelete: SetNull)
 

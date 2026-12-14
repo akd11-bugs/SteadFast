@@ -71,7 +71,7 @@ export default async function LeadsPage({
       ...stageWhere,
     },
     orderBy: { updatedAt: 'desc' },
-    include: { company: true, person: true, tags: { select: { id: true, name: true, color: true }, orderBy: { name: 'asc' } } },
+    include: { company: true, person: true },
   })
 
   // Pipeline name per lead for the table; null means the org's default pipeline.

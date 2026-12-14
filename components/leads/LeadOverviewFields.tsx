@@ -9,10 +9,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CustomFieldsSection } from './CustomFieldsSection'
 import type { LeadFieldOption, PipelineChoice } from '@/lib/hooks/usePipelineConfig'
-import type { BoardColumn } from '@/lib/boardColumns'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import {
-  boardColumnFor,
   isSafeUrl,
   SOURCES,
   SOURCE_LABELS,
@@ -37,7 +35,6 @@ function draftFrom(lead: Lead) {
     businessType: lead.businessType ?? '',
     source: lead.source as string,
     type: lead.type as string,
-    quality: lead.quality as string,
     effort: lead.effort as string,
     estimatedVolume: String(lead.estimatedVolume),
     expectedCloseDate: lead.expectedCloseDate ? String(lead.expectedCloseDate).slice(0, 10) : '',
@@ -65,7 +62,7 @@ export function overviewPatch(lead: Lead, draft: Draft): Record<string, unknown>
       patch.estimatedVolume = n
     } else if (key === 'expectedCloseDate') {
       patch.expectedCloseDate = v ? new Date(`${v}T00:00:00+05:30`).toISOString() : null
-    } else if (key === 'painPoints' || key === 'whatTheyWant' || key === 'notes' || key === 'source' || key === 'type' || key === 'quality' || key === 'effort') {
+    } else if (key === 'painPoints' || key === 'whatTheyWant' || key === 'notes' || key === 'source' || key === 'type' || key === 'effort') {
       patch[key] = draft[key]
     } else {
       patch[key] = v || null
@@ -76,39 +73,35 @@ export function overviewPatch(lead: Lead, draft: Draft): Record<string, unknown>
 
 /**
  * The lead's details, read-only until someone clicks Edit. Edits collect in a
- * draft and land in one PATCH on Save; Cancel throws them away. Stage stays its
- * own action (it needs a remark), and `readOnlyFields` (links, onboarding)
+ * draft and land in one PATCH on Save; Cancel throws them away. Stage, Quality and
+ * dropdown fields are tags (LeadTags) above, and `readOnlyFields` (links, onboarding)
  * render as-is in both modes.
  */
 export function LeadOverviewFields({
   lead,
-  columns,
   saving,
   customFieldDefs,
   customFieldValues,
   readOnlyFields,
   pipelines = [],
   onSave,
-  onStageSelect,
 }: {
   lead: Lead
-  columns: BoardColumn[]
   saving: boolean
   customFieldDefs: LeadFieldOption[]
   customFieldValues: Record<string, unknown>
   readOnlyFields?: React.ReactNode
   pipelines?: PipelineChoice[]
   onSave: (patch: Record<string, unknown>) => Promise<boolean>
-  onStageSelect: (key: string, label: string) => void
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<Draft>(() => draftFrom(lead))
-  const [customDraft, setCustomDraft] = useState<Record<string, unknown>>(customFieldValues)
+  const [customDraft, setCustomDraft] = useState<Record<string, unknown>>({})
   const [error, setError] = useState<string | null>(null)
 
   function startEdit() {
     setDraft(draftFrom(lead))
-    setCustomDraft(customFieldValues)
+    setCustomDraft(pickEditable(customFieldValues))
     setError(null)
     setEditing(true)
   }
@@ -124,8 +117,9 @@ export function LeadOverviewFields({
   }
 
   const set = (key: keyof Draft) => (value: string) => setDraft((d) => ({ ...d, [key]: value }))
-  const stageKey = boardColumnFor(lead)
-  const stageLabel = columns.find((c) => c.key === stageKey)?.label ?? stageKey
+  // Dropdown custom fields are tags (LeadTags), edited there, not here.
+  const editableDefs = customFieldDefs.filter((f) => f.type !== 'select')
+  const pickEditable = (v: Record<string, unknown>) => Object.fromEntries(editableDefs.map((f) => [f.key, v[f.key]]))
 
   function text(key: keyof Draft, label: string, opts: { type?: string; placeholder?: string } = {}) {
     return (
@@ -250,29 +244,6 @@ export function LeadOverviewFields({
         </Field>
         {text('industry', 'Industry', { placeholder: 'Fashion, Apparel, F&B…' })}
         {choice('businessType', 'Business type', BUSINESS_TYPES, BUSINESS_TYPE_LABELS, true)}
-        <Field label="Stage">
-          {editing ? (
-            <Select
-              value={stageKey}
-              onValueChange={(v) => {
-                if (v !== stageKey) onStageSelect(v, columns.find((c) => c.key === v)?.label ?? v)
-              }}
-            >
-              <SelectTrigger className="h-8" aria-label="Stage">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {columns.map((c) => (
-                  <SelectItem key={c.key} value={c.key}>
-                    {c.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : (
-            <Value>{stageLabel}</Value>
-          )}
-        </Field>
         {pipelines.length > 1 && (
           <Field label="Pipeline">
             {editing ? (
@@ -298,7 +269,6 @@ export function LeadOverviewFields({
         )}
         {choice('source', 'Source', SOURCES, SOURCE_LABELS)}
         {choice('type', 'Type', LEAD_TYPES, LEAD_TYPE_LABELS)}
-        {choice('quality', 'Quality', QUALITY_LEVELS, QUALITY_LABELS)}
         {choice('effort', 'Effort', QUALITY_LEVELS, QUALITY_LABELS)}
         <Field label="Est. Volume (₹)">
           {editing ? (
@@ -341,7 +311,7 @@ export function LeadOverviewFields({
       {longText('notes', 'Notes', 4)}
 
       <CustomFieldsSection
-        fields={customFieldDefs}
+        fields={editableDefs}
         values={editing ? customDraft : customFieldValues}
         onChange={(key, value) => setCustomDraft((d) => ({ ...d, [key]: value }))}
         readOnly={!editing}

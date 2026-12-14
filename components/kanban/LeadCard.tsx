@@ -2,8 +2,9 @@
 
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import type { Lead, BoardColumnKey, LeadTag } from '@/lib/types'
-import { TagPicker, TagChip } from '@/components/leads/TagPicker'
+import type { Lead, BoardColumnKey } from '@/lib/types'
+import { LeadTags } from '@/components/leads/LeadTags'
+import type { LeadFieldOption } from '@/lib/hooks/usePipelineConfig'
 import { SOURCE_LABELS, boardColumnFor } from '@/lib/types'
 import type { BoardColumn } from '@/lib/boardColumns'
 import { formatCurrency, formatRelative, cn } from '@/lib/utils'
@@ -23,7 +24,8 @@ interface LeadCardProps {
   isDragging?: boolean
   moveTargets?: BoardColumn[]
   onMove?: (lead: Lead, target: BoardColumnKey) => void
-  onTagsChange?: (lead: Lead, tags: LeadTag[]) => void
+  tagFields?: LeadFieldOption[]
+  onPatch?: (lead: Lead, patch: Record<string, unknown>) => Promise<boolean>
   pipelineTargets?: { id: string; name: string }[]
   onMovePipeline?: (lead: Lead, pipelineId: string) => void
 }
@@ -33,7 +35,7 @@ interface LeadCardProps {
 // bubble through this wrapper, so the menu items are covered too.
 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 
-export function LeadCard({ lead, onClick, isDragging, moveTargets, onMove, onTagsChange, pipelineTargets, onMovePipeline }: LeadCardProps) {
+export function LeadCard({ lead, onClick, isDragging, moveTargets, onMove, tagFields, onPatch, pipelineTargets, onMovePipeline }: LeadCardProps) {
   const sortable = useSortable({ id: lead.id })
   const style = isDragging
     ? { opacity: 1 }
@@ -72,13 +74,9 @@ export function LeadCard({ lead, onClick, isDragging, moveTargets, onMove, onTag
             {lead.industry || 'Industry not set'}
             {lead.person?.name && <span> · {lead.person.name}</span>}
           </p>
-          {(onTagsChange && !isDragging) ? (
+          {onPatch && tagFields && !isDragging && (
             <div className="mt-1.5" onClick={stop} onMouseDown={stop} onTouchStart={stop} onPointerDown={stop} onKeyDown={stop}>
-              <TagPicker compact leadId={lead.id} tags={lead.tags ?? []} onChange={(tags) => onTagsChange(lead, tags)} />
-            </div>
-          ) : (lead.tags?.length ?? 0) > 0 && (
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              {lead.tags!.map((t) => <TagChip key={t.id} tag={t} small />)}
+              <LeadTags compact lead={lead} fields={tagFields} onPatch={(patch) => onPatch(lead, patch)} />
             </div>
           )}
           <div className="mt-2 flex items-center gap-1.5 flex-wrap">

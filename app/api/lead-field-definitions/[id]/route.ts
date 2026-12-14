@@ -25,12 +25,24 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: `type must be one of: ${FIELD_TYPES.join(', ')}` }, { status: 400 })
   }
 
+  if (body.label !== undefined && !String(body.label).trim()) {
+    return NextResponse.json({ error: 'label is required' }, { status: 400 })
+  }
+  let options: string[] | undefined
+  if (body.options !== undefined) {
+    if (!Array.isArray(body.options)) return NextResponse.json({ error: 'options must be a list' }, { status: 400 })
+    options = [...new Set(body.options.map((o: unknown) => String(o).trim()).filter(Boolean))] as string[]
+    if ((body.type ?? existing.type) === 'select' && options.length === 0) {
+      return NextResponse.json({ error: 'A dropdown needs at least one option' }, { status: 400 })
+    }
+  }
+
   const field = await prisma.leadFieldDefinition.update({
     where: { id },
     data: {
       ...(body.label !== undefined && { label: String(body.label).trim() }),
       ...(body.type !== undefined && { type: body.type }),
-      ...(body.options !== undefined && { options: body.options ? JSON.stringify(body.options.map(String)) : null }),
+      ...(options !== undefined && { options: options.length ? JSON.stringify(options) : null }),
       ...(body.required !== undefined && { required: !!body.required }),
       ...(body.position !== undefined && { position: Number(body.position) }),
     },
